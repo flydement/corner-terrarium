@@ -6,7 +6,7 @@
   <title>一角生态瓶 · Corner Terrarium</title>
   <link rel="stylesheet" href="styles/style.css" />
 </head>
-<body>
+<body data-sky="day">
   <div class="app" id="app">
     <header class="topbar ui-chrome">
       <div class="brand">
@@ -18,33 +18,68 @@
       </div>
       <div class="top-btns">
         <button id="btnSky" class="btn" aria-label="切换天色模式">天色：自动</button>
-        <button id="btnNoise" class="btn" aria-pressed="false" aria-label="开关专注白噪音">🎧 专注白噪音</button>
+        <button id="btnWeather" class="btn" aria-label="切换窗外天气">天气：晴朗</button>
+        <button id="btnPhoto" class="btn" aria-label="保存生态瓶留影" title="快捷键 P">📷 留影</button>
         <button id="btnSfx" class="btn" aria-pressed="true" aria-label="开关交互音效">🔊 音效</button>
-        <button id="btnCodex" class="btn" aria-label="打开生态手账">📖 生态手账 (<span id="codexCount">0</span>/12)</button>
-        <button id="btnZen" class="btn" aria-label="进入纯粹观赏模式">✨ 纯粹观赏</button>
+        <button id="btnCodex" class="btn" aria-label="打开生态手账" title="快捷键 C">📖 手账 (<span id="codexCount">0</span>/18)</button>
+        <button id="btnZen" class="btn" aria-label="进入纯粹观赏模式" title="快捷键 Z">✨ 观赏</button>
       </div>
     </header>
 
     <main class="stage-area">
-      <div class="jar-stage">
-        <canvas id="jarCanvas" width="640" height="540" aria-label="生态瓶画布，可轻触访客互动"></canvas>
-        <button id="btnExitZen" class="exit-zen hidden" aria-label="退出纯粹观赏模式">退出观赏模式 (Esc)</button>
-        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-      </div>
+      <section class="jar-column">
+        <div class="jar-stage">
+          <canvas id="jarCanvas" width="640" height="540" aria-label="生态瓶画布，可轻触访客、植物或瓶盖互动"></canvas>
+
+          <div id="plantModeBar" class="mode-pill hidden" role="status" aria-live="polite">
+            <span id="plantModeText">🌱 点击苔藓任意位置播撒种子</span>
+            <button id="btnPlantRandom" class="pill-btn">随机位置</button>
+            <button id="btnPlantCancel" class="pill-btn">取消</button>
+          </div>
+
+          <div id="plantInspector" class="inspector-pill hidden" role="region" aria-label="植物详情">
+            <span class="inspector-dot" id="inspDot"></span>
+            <div class="inspector-info">
+              <strong id="inspName">翠叶蕨</strong>
+              <span id="inspMeta">常见 · 成长度 85%</span>
+            </div>
+            <button id="btnPrune" class="pill-btn danger">✂️ 修剪</button>
+            <button id="btnCloseInsp" class="pill-btn" aria-label="关闭植物详情">✕</button>
+          </div>
+
+          <button id="btnExitZen" class="exit-zen hidden" aria-label="退出纯粹观赏模式">退出观赏模式 (Esc)</button>
+          <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+        </div>
+
+        <div class="stage-subbar ui-chrome">
+          <div class="sub-group">
+            <span class="sub-label">瓶型</span>
+            <div id="jarSwitcher" class="chip-row" role="group" aria-label="选择生态瓶器型"></div>
+          </div>
+          <div class="sub-group">
+            <span class="sub-label">造景</span>
+            <div id="decorSwitcher" class="chip-row" role="group" aria-label="开关瓶内造景"></div>
+          </div>
+        </div>
+      </section>
 
       <aside class="dock ui-chrome">
         <div class="card">
-          <h3>微气候状态</h3>
+          <div class="card-head">
+            <h3>微气候状态</h3>
+            <span id="climateHint" class="badge">适宜生长</span>
+          </div>
           <div class="meter">
-            <span>💧 湿度 <strong id="humVal">60%</strong></span>
+            <span>💧 湿度 <strong id="humVal">62%</strong></span>
             <div class="bar"><div id="humBar"></div></div>
           </div>
           <div class="meter">
             <span>☀️ 光照 <strong id="lightVal">65%</strong></span>
             <div class="bar"><div id="lightBar"></div></div>
           </div>
-          <div class="meter">
+          <div class="meter row-inline">
             <span>🌡️ 温度 <strong id="tempVal">22°C</strong></span>
+            <span>🫧 瓶盖 <strong id="lidVal">已盖紧</strong></span>
           </div>
         </div>
 
@@ -53,20 +88,45 @@
           <div class="action-grid">
             <button id="btnMist" class="act-btn" title="快捷键 M">💦 喷水雾</button>
             <button id="btnLamp" class="act-btn" title="快捷键 L">💡 开小台灯</button>
+            <button id="btnLid" class="act-btn" title="快捷键 V">🫧 开盖透气</button>
             <button id="btnBoost" class="act-btn" title="快捷键 T">⏳ 时光加速</button>
-            <button id="btnClear" class="act-btn">🧹 重置生态瓶</button>
           </div>
+          <button id="btnClear" class="act-btn full-btn" style="margin-top: 8px;">🧹 重置生态瓶</button>
         </div>
 
         <div class="card">
-          <h3>播撒种子（不同温湿度会触发稀有变异）</h3>
-          <div class="seed-grid">
-            <button class="seed-btn" data-seed="fern">🌱 蕨类孢子</button>
-            <button class="seed-btn" data-seed="mushroom">🍄 菌丝孢子</button>
-            <button class="seed-btn" data-seed="succulent">🪴 多肉叶插</button>
-            <button class="seed-btn" data-seed="bell">🔔 风铃花种</button>
+          <div class="card-head">
+            <h3>播撒种子</h3>
+            <span class="sub-tip">点选后点击苔藓定植</span>
           </div>
-          <p class="shortcut-hint">快捷键：<kbd>M</kbd> 喷雾 · <kbd>L</kbd> 台灯 · <kbd>T</kbd> 加速 · <kbd>Z</kbd> 观赏 · 轻点瓶内访客可解锁图鉴</p>
+          <div id="seedGrid" class="seed-grid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>专注陪伴 · 白噪音 & 计时</h3>
+            <span id="focusCountBadge" class="badge">专注 0 次</span>
+          </div>
+          <div id="soundSwitcher" class="chip-row" role="group" aria-label="选择环境白噪音"></div>
+          <div class="vol-row">
+            <label for="ambVolume">音量</label>
+            <input id="ambVolume" type="range" min="0" max="100" value="50" aria-label="环境白噪音音量" />
+          </div>
+          <div class="focus-box">
+            <div class="focus-time-row">
+              <strong id="focusDisplay" class="focus-clock">25:00</strong>
+              <div class="focus-presets">
+                <button class="mini-btn" data-min="15">15分</button>
+                <button class="mini-btn active" data-min="25">25分</button>
+                <button class="mini-btn" data-min="45">45分</button>
+              </div>
+            </div>
+            <div class="focus-actions">
+              <button id="btnFocusToggle" class="act-btn">▶ 开始专注</button>
+              <button id="btnFocusReset" class="act-btn">↺ 重置</button>
+            </div>
+          </div>
+          <p class="shortcut-hint">快捷键：<kbd>M</kbd> 喷雾 · <kbd>L</kbd> 台灯 · <kbd>V</kbd> 瓶盖 · <kbd>T</kbd> 加速 · <kbd>Z</kbd> 观赏 · <kbd>P</kbd> 留影</p>
         </div>
       </aside>
     </main>
@@ -74,13 +134,30 @@
     <div id="codexModal" class="modal-bg hidden" role="dialog" aria-modal="true" aria-labelledby="codexTitle">
       <div class="modal-box">
         <div class="modal-head">
-          <h2 id="codexTitle">生态手账（植物变异 & 随机访客）</h2>
+          <div>
+            <h2 id="codexTitle">生态手账</h2>
+            <p id="codexSubtitle" class="modal-sub">收集植物、稀有变异与随机造访的小生灵</p>
+          </div>
           <button id="btnCloseCodex" class="btn" aria-label="关闭生态手账">关闭</button>
+        </div>
+        <div class="codex-progress-wrap">
+          <div class="bar"><div id="codexBar"></div></div>
+          <span id="codexPct">0%</span>
+        </div>
+        <div class="codex-tabs" id="codexTabs" role="tablist">
+          <button class="tab-btn active" data-cat="all" role="tab" aria-selected="true">全部</button>
+          <button class="tab-btn" data-cat="plant" role="tab" aria-selected="false">常见植物</button>
+          <button class="tab-btn" data-cat="rare" role="tab" aria-selected="false">稀有变异</button>
+          <button class="tab-btn" data-cat="visitor" role="tab" aria-selected="false">随机访客</button>
         </div>
         <div id="codexGrid" class="codex-grid"></div>
       </div>
     </div>
   </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/renderer.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

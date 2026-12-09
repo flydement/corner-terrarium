@@ -1,10 +1,13 @@
-(function () {
+(function (global) {
   "use strict";
+
+  const Terrarium = global.Terrarium;
+  const { W, H, SPECIES, SEEDS, JARS, DECOR_ITEMS, SKY_MODES, SKY_NAMES, WEATHERS, WEATHER_NAMES, SOUNDSCAPES } = Terrarium;
+  const AudioEngine = Terrarium.Audio;
+  const Renderer = Terrarium.Renderer;
 
   const canvas = document.getElementById("jarCanvas");
   const ctx = canvas.getContext("2d");
-  const W = 640;
-  const H = 540;
   const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function setupCanvasDPR() {
@@ -16,124 +19,122 @@
   setupCanvasDPR();
   window.addEventListener("resize", setupCanvasDPR);
 
+  // DOM References
   const app = document.getElementById("app");
   const skyLabel = document.getElementById("skyLabel");
   const btnSky = document.getElementById("btnSky");
-  const btnNoise = document.getElementById("btnNoise");
+  const btnWeather = document.getElementById("btnWeather");
+  const btnPhoto = document.getElementById("btnPhoto");
   const btnSfx = document.getElementById("btnSfx");
   const btnCodex = document.getElementById("btnCodex");
   const codexCount = document.getElementById("codexCount");
   const btnZen = document.getElementById("btnZen");
   const btnExitZen = document.getElementById("btnExitZen");
   const toastEl = document.getElementById("toast");
+
+  const plantModeBar = document.getElementById("plantModeBar");
+  const plantModeText = document.getElementById("plantModeText");
+  const btnPlantRandom = document.getElementById("btnPlantRandom");
+  const btnPlantCancel = document.getElementById("btnPlantCancel");
+
+  const plantInspector = document.getElementById("plantInspector");
+  const inspDot = document.getElementById("inspDot");
+  const inspName = document.getElementById("inspName");
+  const inspMeta = document.getElementById("inspMeta");
+  const btnPrune = document.getElementById("btnPrune");
+  const btnCloseInsp = document.getElementById("btnCloseInsp");
+
+  const jarSwitcher = document.getElementById("jarSwitcher");
+  const decorSwitcher = document.getElementById("decorSwitcher");
+  const seedGrid = document.getElementById("seedGrid");
+  const soundSwitcher = document.getElementById("soundSwitcher");
+  const ambVolume = document.getElementById("ambVolume");
+
+  const climateHint = document.getElementById("climateHint");
   const humVal = document.getElementById("humVal");
   const humBar = document.getElementById("humBar");
   const lightVal = document.getElementById("lightVal");
   const lightBar = document.getElementById("lightBar");
   const tempVal = document.getElementById("tempVal");
+  const lidVal = document.getElementById("lidVal");
+
   const btnMist = document.getElementById("btnMist");
   const btnLamp = document.getElementById("btnLamp");
+  const btnLid = document.getElementById("btnLid");
   const btnBoost = document.getElementById("btnBoost");
   const btnClear = document.getElementById("btnClear");
+
+  const focusCountBadge = document.getElementById("focusCountBadge");
+  const focusDisplay = document.getElementById("focusDisplay");
+  const btnFocusToggle = document.getElementById("btnFocusToggle");
+  const btnFocusReset = document.getElementById("btnFocusReset");
+
   const codexModal = document.getElementById("codexModal");
   const btnCloseCodex = document.getElementById("btnCloseCodex");
   const codexGrid = document.getElementById("codexGrid");
+  const codexBar = document.getElementById("codexBar");
+  const codexPct = document.getElementById("codexPct");
+  const codexTabs = document.getElementById("codexTabs");
 
-  const SPECIES = {
-    fern: { name: "翠叶蕨", rarity: "常见", color: "#3d8b40", desc: "温润苔藓上的常青小蕨" },
-    star_fern: { name: "星光蕨", rarity: "稀有变异", color: "#7dd3fc", glow: true, desc: "夜晚或清晨高湿环境下生出微光叶脉" },
-    mushroom: { name: "琥珀小菇", rarity: "常见", color: "#d97706", desc: "潮湿木屑旁冒出的小伞菌" },
-    dew_mushroom: { name: "露珠荧光菇", rarity: "稀有变异", color: "#34d399", glow: true, desc: "高湿度（≥75%）下伞盖凝结荧光露珠" },
-    succulent: { name: "玉露多肉", rarity: "常见", color: "#65a30d", desc: "圆润饱满的透亮叶片" },
-    moon_succulent: { name: "月影多肉", rarity: "稀有变异", color: "#c084fc", glow: true, desc: "低湿（≤52%）且开小台灯时凝出淡紫月晕" },
-    bell: { name: "白铃草", rarity: "常见", color: "#f8fafc", desc: "随微风轻晃的素雅小花" },
-    glass_bell: { name: "玻璃风铃草", rarity: "稀有变异", color: "#93c5fd", glow: true, desc: "光照充足（≥75%）时花瓣剔透如琉璃" },
-    firefly: { name: "萤火虫", rarity: "访客", color: "#fde047", desc: "星夜里提着灯笼造访的微光精灵" },
-    ladybug: { name: "七星瓢虫", rarity: "访客", color: "#ef4444", desc: "喜欢停在蕨叶尖晒太阳的小红点" },
-    snail: { name: "透明小蜗牛", rarity: "访客", color: "#e2e8f0", desc: "喷过水雾后悄悄爬上玻璃壁" },
-    butterfly: { name: "蓝翼小蝶", rarity: "访客", color: "#60a5fa", desc: "花开满瓶时翩然而至的访客" }
-  };
-
-  const SKY_MODES = ["auto", "dawn", "day", "dusk", "night"];
-  const SKY_NAMES = { auto: "自动", dawn: "清晨", day: "午后", dusk: "黄昏", night: "星夜" };
-
-  const STARS = Array.from({ length: 34 }, (_, i) => ({
-    x: ((i * 97 + 43) % (W - 40)) + 20,
-    y: ((i * 53 + 19) % 240) + 14,
-    r: (i % 3 === 0 ? 1.8 : 1.1),
-    phase: i * 0.7
-  }));
-
-  const MOTES = Array.from({ length: 14 }, (_, i) => ({
-    x: 180 + ((i * 37) % 280),
-    y: 190 + ((i * 29) % 200),
-    r: 1.2 + (i % 3) * 0.6,
-    phase: i * 1.1
-  }));
-
+  // Persistent State
   let state = {
     humidity: 62,
-    light: 65,
+    light: 68,
     lampOn: false,
+    lidOpen: false,
     skyMode: "auto",
+    weather: "clear",
+    jarStyle: "globe",
+    decor: { stone: true, wood: false, lantern: false },
     sfxOn: true,
+    soundMode: "off",
+    ambVolume: 0.5,
+    focusCompleted: 0,
     plants: [],
     discovered: [],
     lastSaved: Date.now()
   };
 
+  // Ephemeral Runtime State
   let droplets = [];
   let visitors = [];
+  let particles = [];
   let toastTimer = null;
-  let audioCtx = null;
-  let noiseOn = false;
-  let noiseGain = null;
   let uiAccum = 0;
+  let wipeClear = 0;
+  let isPointerDown = false;
+  let pendingSeed = null;
+  let selectedPlantId = null;
+  let hoverPos = null;
+  let clearConfirmArmed = false;
+  let clearConfirmTimer = null;
+  let codexCategory = "all";
 
-  function ensureAudio() {
-    if (!audioCtx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return null;
-      audioCtx = new AC();
-    }
-    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-    return audioCtx;
-  }
-
-  function playTone(freq, dur, type, vol) {
-    if (!state.sfxOn) return;
-    try {
-      const ac = ensureAudio();
-      if (!ac) return;
-      const o = ac.createOscillator();
-      const g = ac.createGain();
-      o.type = type || "sine";
-      o.frequency.setValueAtTime(freq, ac.currentTime);
-      g.gain.setValueAtTime(vol || 0.04, ac.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
-      o.connect(g);
-      g.connect(ac.destination);
-      o.start();
-      o.stop(ac.currentTime + dur);
-    } catch (e) {}
-  }
+  // Focus Timer State
+  let focusPresetMin = 25;
+  let focusRemainingSec = 25 * 60;
+  let focusRunning = false;
 
   function showToast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.remove("hidden");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2600);
+    toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2800);
   }
 
-  function unlock(key) {
-    if (!SPECIES[key]) return;
-    if (!state.discovered.includes(key)) {
-      state.discovered.push(key);
-      codexCount.textContent = state.discovered.length;
-      playTone(660, 0.14, "triangle", 0.05);
-      setTimeout(() => playTone(880, 0.2, "triangle", 0.05), 110);
-      showToast(`✨ 图鉴解锁：${SPECIES[key].name}（${SPECIES[key].rarity}）`);
-      saveState();
+  function spawnParticles(x, y, colorRgb, count) {
+    for (let i = 0; i < (count || 10); i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 18 + Math.random() * 44;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 14,
+        r: 1.6 + Math.random() * 2.2,
+        alpha: 0.95,
+        color: `rgba(${colorRgb}, ALPHA)`
+      });
     }
   }
 
@@ -146,150 +147,385 @@
     return "night";
   }
 
-  function saveState() {
-    state.lastSaved = Date.now();
-    try { localStorage.setItem("corner_terrarium_v1", JSON.stringify(state)); } catch (e) {}
+  function unlock(key) {
+    if (!SPECIES[key]) return;
+    if (!state.discovered.includes(key)) {
+      state.discovered.push(key);
+      codexCount.textContent = state.discovered.length;
+      AudioEngine.playUnlockChime(state.sfxOn);
+      showToast(`✨ 图鉴解锁：${SPECIES[key].name}（${SPECIES[key].rarity}）`);
+      saveState();
+    }
   }
 
-  function syncStaticButtons() {
-    btnLamp.textContent = state.lampOn ? "💡 关小台灯" : "💡 开小台灯";
-    btnLamp.classList.toggle("active", !!state.lampOn);
-    btnSfx.textContent = state.sfxOn ? "🔊 音效" : "🔇 静音";
-    btnSfx.setAttribute("aria-pressed", String(!!state.sfxOn));
-    codexCount.textContent = state.discovered.length;
+  function saveState() {
+    state.lastSaved = Date.now();
+    try {
+      localStorage.setItem(Terrarium.STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {}
   }
 
   function loadState() {
     try {
-      const raw = localStorage.getItem("corner_terrarium_v1");
+      const raw = localStorage.getItem(Terrarium.STORAGE_KEY) || localStorage.getItem(Terrarium.LEGACY_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
           state = {
             ...state,
             ...parsed,
+            decor: { ...state.decor, ...(parsed.decor || {}) },
             plants: Array.isArray(parsed.plants) ? parsed.plants : [],
             discovered: Array.isArray(parsed.discovered) ? parsed.discovered : []
           };
-          const offlineSec = Math.min(3600, Math.max(0, (Date.now() - (state.lastSaved || Date.now())) / 1000));
-          if (offlineSec > 10 && state.plants.length > 0) {
-            state.plants.forEach((p) => { p.growth = Math.min(1, (p.growth || 0.15) + offlineSec * 0.002); });
-            showToast(`🌱 离开期间植物继续生长了 ${Math.max(1, Math.round(offlineSec / 60))} 分钟`);
+          const offlineSec = Math.min(7200, Math.max(0, (Date.now() - (state.lastSaved || Date.now())) / 1000));
+          if (offlineSec > 15 && state.plants.length > 0) {
+            state.plants.forEach((p) => {
+              p.growth = Math.min(1, (p.growth || 0.15) + offlineSec * 0.0018);
+            });
+            showToast(`🌱 离开期间植物静静生长了 ${Math.max(1, Math.round(offlineSec / 60))} 分钟`);
           }
         }
       } else {
-        plantSeed("fern", 250);
-        plantSeed("bell", 390);
+        plantSeed("fern", 242, true);
+        plantSeed("bell", 386, true);
       }
     } catch (e) {
-      plantSeed("fern", 250);
-      plantSeed("bell", 390);
+      plantSeed("fern", 242, true);
+      plantSeed("bell", 386, true);
     }
+
+    ambVolume.value = Math.round((state.ambVolume || 0.5) * 100);
+    // Soundscapes stay off on initial page load until user interacts (browser autoplay policy)
+    state.soundMode = "off";
+    renderDynamicControls();
     syncStaticButtons();
     updateUI();
   }
 
-  function plantSeed(seedType, fixedX) {
-    if (state.plants.length >= 9) {
-      showToast("生态瓶已经很茂盛啦，可以先重置再重新造景～");
+  function resolveSpecies(seedType) {
+    const sky = getActiveSky();
+    if (seedType === "fern" && state.humidity >= 72 && (sky === "night" || sky === "dawn")) return "star_fern";
+    if (seedType === "mushroom" && state.humidity >= 75) return "dew_mushroom";
+    if (seedType === "succulent" && state.humidity <= 52 && state.lampOn) return "moon_succulent";
+    if (seedType === "bell" && state.light >= 78) return "glass_bell";
+    if (seedType === "clover" && state.humidity >= 55 && state.humidity <= 70 && (sky === "day" || sky === "dawn")) return "lucky_clover";
+    if (seedType === "pitcher" && state.humidity >= 74 && state.lampOn) return "crystal_pitcher";
+    return seedType;
+  }
+
+  function plantSeed(seedType, fixedX, silent) {
+    if (state.plants.length >= 12) {
+      showToast("生态瓶已经满满当当啦，可点击单株植物修剪，或重置造景～");
+      setPendingSeed(null);
       return;
     }
-    const x = fixedX || 185 + Math.random() * 270;
-    let species = seedType;
-    const sky = getActiveSky();
-    if (seedType === "fern" && state.humidity >= 72 && (sky === "night" || sky === "dawn")) species = "star_fern";
-    else if (seedType === "mushroom" && state.humidity >= 75) species = "dew_mushroom";
-    else if (seedType === "succulent" && state.humidity <= 52 && state.lampOn) species = "moon_succulent";
-    else if (seedType === "bell" && state.light >= 75) species = "glass_bell";
-
-    state.plants.push({
+    const x = typeof fixedX === "number"
+      ? Math.max(175, Math.min(465, fixedX))
+      : 185 + Math.random() * 270;
+    const species = resolveSpecies(seedType);
+    const plant = {
       id: Date.now() + Math.random(),
       base: seedType,
       species,
       x,
-      growth: 0.15,
-      swayPhase: Math.random() * Math.PI * 2
-    });
-    playTone(520, 0.09, "sine", 0.04);
+      growth: 0.16,
+      swayPhase: Math.random() * Math.PI * 2,
+      rustle: 0.6
+    };
+    state.plants.push(plant);
+    state.plants.sort((a, b) => a.x - b.x);
+
+    if (!silent) {
+      AudioEngine.playTone(SPECIES[species].glow ? 680 : 520, 0.1, "sine", 0.04, state.sfxOn);
+      spawnParticles(x, Renderer.mossYAt(x) - 10, SPECIES[species].glow ? "186, 230, 253" : "187, 247, 208", 12);
+      if (SPECIES[species].glow) {
+        showToast(`🌟 触发稀有变异！种下了「${SPECIES[species].name}」`);
+      }
+    }
     unlock(species);
+    setPendingSeed(null);
     updateUI();
     saveState();
   }
 
+  function setPendingSeed(seedId) {
+    pendingSeed = seedId;
+    document.querySelectorAll(".seed-btn").forEach((b) => {
+      b.classList.toggle("selected", b.dataset.seed === seedId);
+    });
+    if (seedId) {
+      const seedInfo = SEEDS.find((s) => s.id === seedId);
+      plantModeText.textContent = `${seedInfo ? seedInfo.icon : "🌱"} 点击苔藓任意位置种下「${seedInfo ? seedInfo.label : seedId}」`;
+      plantModeBar.classList.remove("hidden");
+      closeInspector();
+    } else {
+      plantModeBar.classList.add("hidden");
+    }
+  }
+
+  function openInspector(plant) {
+    selectedPlantId = plant.id;
+    const sp = SPECIES[plant.species] || SPECIES.fern;
+    inspDot.style.background = sp.color;
+    inspName.textContent = sp.name;
+    inspMeta.textContent = `${sp.rarity} · 成长度 ${Math.round(plant.growth * 100)}%`;
+    plantInspector.classList.remove("hidden");
+  }
+
+  function closeInspector() {
+    selectedPlantId = null;
+    plantInspector.classList.add("hidden");
+  }
+
   function sprayMist() {
     state.humidity = Math.min(100, state.humidity + 14);
-    for (let i = 0; i < 18; i++) {
+    wipeClear = Math.max(0, wipeClear - 0.5);
+    for (let i = 0; i < 20; i++) {
       droplets.push({
-        x: 160 + Math.random() * 320,
+        x: 155 + Math.random() * 330,
         y: 120 + Math.random() * 260,
-        r: 2 + Math.random() * 3,
-        vy: 12 + Math.random() * 26,
-        alpha: 0.85
+        r: 1.8 + Math.random() * 3.2,
+        vy: 14 + Math.random() * 28,
+        alpha: 0.88
       });
     }
-    playTone(980, 0.07, "sine", 0.025);
+    AudioEngine.playMistSound(state.sfxOn);
     showToast("💦 喷洒了细腻水雾，玻璃壁凝起水珠");
     updateUI();
     saveState();
   }
 
-  function maybeSpawnVisitor() {
-    if (visitors.length >= 3 || state.plants.length === 0) return;
+  function toggleLid() {
+    state.lidOpen = !state.lidOpen;
+    AudioEngine.playTone(state.lidOpen ? 460 : 340, 0.08, "triangle", 0.035, state.sfxOn);
+    showToast(state.lidOpen ? "🫧 已轻启瓶盖，微风进入，湿度将缓缓下降" : "🪵 已盖紧软木塞，瓶内水汽保持温润");
+    syncStaticButtons();
+    updateUI();
+    saveState();
+  }
+
+  function maybeSpawnVisitor(force) {
+    if ((!force && visitors.length >= 3) || state.plants.length === 0) return;
     const sky = getActiveSky();
-    let kind = "ladybug";
-    if (sky === "night") kind = "firefly";
-    else if (state.humidity > 72 && Math.random() < 0.5) kind = "snail";
-    else if (state.plants.some((p) => p.growth > 0.7)) kind = "butterfly";
+    const candidates = [];
+
+    if (sky === "night") {
+      candidates.push("firefly");
+      if (state.lampOn) candidates.push("moth", "moth");
+    } else {
+      candidates.push("ladybug");
+    }
+    if (state.humidity > 70) candidates.push("snail");
+    if (state.humidity >= 80 || state.weather === "rain") candidates.push("frog");
+    if (state.plants.some((p) => p.growth > 0.7)) candidates.push("butterfly");
+
+    const kind = candidates[Math.floor(Math.random() * candidates.length)] || "ladybug";
+    const isGround = kind === "frog";
+    const vx = isGround ? (Math.random() - 0.5) * 14 : (Math.random() - 0.5) * 32;
+    const vy = isGround ? 0 : (Math.random() - 0.5) * 18;
+    const x = 195 + Math.random() * 250;
+    const y = isGround ? Renderer.mossYAt(x) - 5 : 190 + Math.random() * 175;
 
     visitors.push({
       kind,
-      x: 200 + Math.random() * 240,
-      y: 220 + Math.random() * 140,
-      vx: (Math.random() - 0.5) * 28,
-      vy: (Math.random() - 0.5) * 18,
-      life: 24 + Math.random() * 15
+      x,
+      y,
+      vx,
+      vy,
+      phase: Math.random() * Math.PI * 2,
+      life: 26 + Math.random() * 18
     });
+  }
+
+  function renderDynamicControls() {
+    // Jar style chips
+    jarSwitcher.innerHTML = "";
+    JARS.forEach((j) => {
+      const btn = document.createElement("button");
+      btn.className = "chip" + (state.jarStyle === j.id ? " active" : "");
+      btn.textContent = j.name;
+      btn.addEventListener("click", () => {
+        state.jarStyle = j.id;
+        AudioEngine.playTone(540, 0.06, "sine", 0.03, state.sfxOn);
+        renderDynamicControls();
+        saveState();
+      });
+      jarSwitcher.appendChild(btn);
+    });
+
+    // Decor chips
+    decorSwitcher.innerHTML = "";
+    DECOR_ITEMS.forEach((d) => {
+      const active = !!(state.decor && state.decor[d.id]);
+      const btn = document.createElement("button");
+      btn.className = "chip" + (active ? " active" : "");
+      btn.textContent = `${d.icon} ${d.name}`;
+      btn.setAttribute("aria-pressed", String(active));
+      btn.addEventListener("click", () => {
+        state.decor[d.id] = !state.decor[d.id];
+        AudioEngine.playTone(state.decor[d.id] ? 600 : 410, 0.06, "triangle", 0.03, state.sfxOn);
+        renderDynamicControls();
+        saveState();
+      });
+      decorSwitcher.appendChild(btn);
+    });
+
+    // Seed buttons
+    seedGrid.innerHTML = "";
+    SEEDS.forEach((s) => {
+      const btn = document.createElement("button");
+      btn.className = "seed-btn" + (pendingSeed === s.id ? " selected" : "");
+      btn.dataset.seed = s.id;
+      btn.textContent = `${s.icon} ${s.label}`;
+      btn.addEventListener("click", () => {
+        if (pendingSeed === s.id) {
+          plantSeed(s.id);
+        } else {
+          setPendingSeed(s.id);
+        }
+      });
+      seedGrid.appendChild(btn);
+    });
+
+    // Soundscape chips
+    soundSwitcher.innerHTML = "";
+    SOUNDSCAPES.forEach((sc) => {
+      const btn = document.createElement("button");
+      btn.className = "chip" + (state.soundMode === sc.id ? " active" : "");
+      btn.textContent = sc.label;
+      btn.setAttribute("aria-pressed", String(state.soundMode === sc.id));
+      btn.addEventListener("click", () => {
+        state.soundMode = sc.id;
+        AudioEngine.setAmbience(sc.id, state.ambVolume);
+        renderDynamicControls();
+      });
+      soundSwitcher.appendChild(btn);
+    });
+  }
+
+  function syncStaticButtons() {
+    btnLamp.textContent = state.lampOn ? "💡 关小台灯" : "💡 开小台灯";
+    btnLamp.classList.toggle("active", !!state.lampOn);
+    btnLid.textContent = state.lidOpen ? "🪵 盖紧瓶盖" : "🫧 开盖透气";
+    btnLid.classList.toggle("vent-on", !!state.lidOpen);
+    btnSfx.textContent = state.sfxOn ? "🔊 音效" : "🔇 静音";
+    btnSfx.setAttribute("aria-pressed", String(!!state.sfxOn));
+    codexCount.textContent = state.discovered.length;
+    focusCountBadge.textContent = `专注 ${state.focusCompleted || 0} 次`;
+  }
+
+  function updateFocusDisplay() {
+    const mins = Math.floor(focusRemainingSec / 60);
+    const secs = Math.floor(focusRemainingSec % 60);
+    focusDisplay.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    btnFocusToggle.textContent = focusRunning ? "⏸ 暂停专注" : "▶ 开始专注";
+    btnFocusToggle.classList.toggle("active", focusRunning);
   }
 
   function updateUI() {
     const sky = getActiveSky();
-    skyLabel.textContent = `当前天色：${SKY_NAMES[sky]} · 瓶内 ${state.plants.length} 株植物`;
+    document.body.dataset.sky = sky;
+    skyLabel.textContent = `当前天色：${SKY_NAMES[sky]} · ${WEATHER_NAMES[state.weather]} · 瓶内 ${state.plants.length} 株植物`;
     btnSky.textContent = `天色：${SKY_NAMES[state.skyMode]}`;
+    btnWeather.textContent = `天气：${WEATHER_NAMES[state.weather]}`;
+
     const hum = Math.round(state.humidity);
     humVal.textContent = hum + "%";
     humBar.style.width = hum + "%";
-    const effLight = Math.min(100, (sky === "night" ? 25 : sky === "dusk" ? 50 : 72) + (state.lampOn ? 25 : 0));
+
+    const weatherLightPenalty = state.weather === "clear" ? 0 : -10;
+    const baseLight = sky === "night" ? 22 : sky === "dusk" ? 48 : sky === "dawn" ? 64 : 78;
+    const effLight = Math.max(10, Math.min(100, baseLight + weatherLightPenalty + (state.lampOn ? 24 : 0)));
     state.light = effLight;
     lightVal.textContent = Math.round(effLight) + "%";
     lightBar.style.width = Math.round(effLight) + "%";
-    const temp = (sky === "night" ? 18 : 22) + (state.lampOn ? 3 : 0) - (state.humidity > 80 ? 1 : 0);
+
+    const temp = (sky === "night" ? 18 : sky === "dawn" ? 20 : 22) + (state.lampOn ? 3 : 0) - (state.weather === "snow" ? 3 : 0) - (state.humidity > 80 ? 1 : 0);
     tempVal.textContent = temp + "°C";
+    lidVal.textContent = state.lidOpen ? "透气中" : "已盖紧";
+
+    if (hum >= 80) climateHint.textContent = "湿润起雾";
+    else if (hum <= 48) climateHint.textContent = "偏干透气";
+    else climateHint.textContent = "温润适宜";
+
+    // Live-update selected plant inspector
+    if (selectedPlantId) {
+      const p = state.plants.find((item) => item.id === selectedPlantId);
+      if (p) {
+        const sp = SPECIES[p.species] || SPECIES.fern;
+        inspMeta.textContent = `${sp.rarity} · 成长度 ${Math.round(p.growth * 100)}%`;
+      } else {
+        closeInspector();
+      }
+    }
   }
 
   function update(dt) {
-    state.humidity = Math.max(20, state.humidity - dt * 0.25);
+    // Humidity drift (faster drying when lid is open or lamp is on)
+    const dryRate = (state.lidOpen ? 1.45 : 0.22) + (state.lampOn ? 0.14 : 0);
+    const rainGain = state.weather === "rain" && state.lidOpen ? 0.4 : 0;
+    state.humidity = Math.max(22, Math.min(100, state.humidity + (rainGain - dryRate) * dt));
 
+    if (wipeClear > 0) wipeClear = Math.max(0, wipeClear - dt * 0.08);
+
+    // Plant growth & rustle decay
     for (const p of state.plants) {
-      const rate = 0.018 * (0.6 + state.humidity / 150) * (0.6 + state.light / 150);
+      const rate = 0.016 * (0.6 + state.humidity / 150) * (0.6 + state.light / 150) * (focusRunning ? 1.35 : 1);
       p.growth = Math.min(1, p.growth + dt * rate);
+      if (p.rustle > 0) p.rustle = Math.max(0, p.rustle - dt * 1.4);
     }
 
+    // Droplets
     for (let i = droplets.length - 1; i >= 0; i--) {
       const d = droplets[i];
       d.y += d.vy * dt;
-      d.alpha -= dt * 0.14;
-      if (d.alpha <= 0 || d.y > 430) droplets.splice(i, 1);
+      d.alpha -= dt * 0.13;
+      if (d.alpha <= 0 || d.y > 432) droplets.splice(i, 1);
     }
 
-    if (Math.random() < dt * 0.16) maybeSpawnVisitor();
+    // Sparkle particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 18 * dt;
+      pt.alpha -= dt * 0.9;
+      if (pt.alpha <= 0) particles.splice(i, 1);
+    }
+
+    // Visitors
+    if (Math.random() < dt * 0.15) maybeSpawnVisitor(false);
     for (let i = visitors.length - 1; i >= 0; i--) {
       const v = visitors[i];
       v.x += v.vx * dt;
       v.y += v.vy * dt;
-      if (v.x < 170 || v.x > 470) v.vx *= -1;
-      if (v.y < 160 || v.y > 395) v.vy *= -1;
+      if (v.kind === "frog") {
+        v.y = Renderer.mossYAt(v.x) - 5;
+        if (v.x < 185 || v.x > 455) v.vx *= -1;
+      } else {
+        if (v.x < 168 || v.x > 472) v.vx *= -1;
+        if (v.y < 155 || v.y > 395) v.vy *= -1;
+      }
       v.life -= dt;
       if (v.life <= 0) visitors.splice(i, 1);
+    }
+
+    // Focus timer countdown
+    if (focusRunning) {
+      focusRemainingSec -= dt;
+      if (focusRemainingSec <= 0) {
+        focusRunning = false;
+        focusRemainingSec = focusPresetMin * 60;
+        state.focusCompleted = (state.focusCompleted || 0) + 1;
+        state.plants.forEach((p) => { p.growth = Math.min(1, p.growth + 0.35); });
+        maybeSpawnVisitor(true);
+        AudioEngine.playUnlockChime(state.sfxOn);
+        showToast("🎉 专注完成！瓶内草木舒展成长，并吸引了一位新访客");
+        syncStaticButtons();
+        saveState();
+      }
+      updateFocusDisplay();
     }
 
     uiAccum += dt;
@@ -299,243 +535,177 @@
     }
   }
 
-  function drawPlant(p, t) {
-    const sp = SPECIES[p.species] || SPECIES.fern;
-    const baseY = 412;
-    const h = 24 + p.growth * 95;
-    const sway = reducedMotion ? 0 : Math.sin(t * 0.002 + p.swayPhase) * 6 * p.growth;
-
-    ctx.save();
-    if (sp.glow) {
-      ctx.shadowColor = sp.color;
-      ctx.shadowBlur = 14;
-    }
-
-    if (p.base === "fern") {
-      ctx.strokeStyle = sp.color;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(p.x, baseY);
-      ctx.quadraticCurveTo(p.x + sway * 0.5, baseY - h * 0.5, p.x + sway, baseY - h);
-      ctx.stroke();
-      const leaves = Math.floor(3 + p.growth * 6);
-      for (let i = 1; i <= leaves; i++) {
-        const f = i / (leaves + 1);
-        const lx = p.x + sway * f;
-        const ly = baseY - h * f;
-        const lw = (1 - f * 0.45) * 18 * p.growth;
-        ctx.fillStyle = sp.color;
-        ctx.beginPath();
-        ctx.ellipse(lx - lw * 0.6, ly, lw * 0.65, 4, -0.4, 0, Math.PI * 2);
-        ctx.ellipse(lx + lw * 0.6, ly, lw * 0.65, 4, 0.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else if (p.base === "mushroom") {
-      const sh = h * 0.65;
-      ctx.fillStyle = "#f3e8d2";
-      ctx.fillRect(p.x - 4, baseY - sh, 8, sh);
-      ctx.fillStyle = sp.color;
-      ctx.beginPath();
-      ctx.arc(p.x, baseY - sh, 12 + p.growth * 14, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-    } else if (p.base === "succulent") {
-      const r = 10 + p.growth * 18;
-      for (let a = 0; a < 7; a++) {
-        const ang = -Math.PI + (a / 6) * Math.PI;
-        ctx.fillStyle = sp.color;
-        ctx.beginPath();
-        ctx.ellipse(p.x + Math.cos(ang) * r * 0.7, baseY - 12 + Math.sin(ang) * r * 0.5, r * 0.55, r * 0.32, ang, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else {
-      ctx.strokeStyle = "#4d7c4f";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(p.x, baseY);
-      ctx.quadraticCurveTo(p.x + sway * 0.4, baseY - h * 0.6, p.x + sway, baseY - h);
-      ctx.stroke();
-      ctx.fillStyle = sp.color;
-      ctx.beginPath();
-      ctx.arc(p.x + sway, baseY - h, 6 + p.growth * 8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  function draw(t) {
-    const sky = getActiveSky();
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-    if (sky === "dawn") { bgGrad.addColorStop(0, "#4b6cb7"); bgGrad.addColorStop(1, "#f7c59f"); }
-    else if (sky === "day") { bgGrad.addColorStop(0, "#b8dcdf"); bgGrad.addColorStop(1, "#edf5ea"); }
-    else if (sky === "dusk") { bgGrad.addColorStop(0, "#3b3a66"); bgGrad.addColorStop(1, "#e89f71"); }
-    else { bgGrad.addColorStop(0, "#0f172a"); bgGrad.addColorStop(1, "#1e293b"); }
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, H);
-
-    // Night stars
-    if (sky === "night") {
-      for (const s of STARS) {
-        const tw = reducedMotion ? 0.65 : 0.45 + 0.5 * Math.sin(t * 0.0025 + s.phase);
-        ctx.fillStyle = `rgba(241, 245, 249, ${tw.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // Warm desk lamp beam
-    if (state.lampOn) {
-      const lg = ctx.createRadialGradient(320, 70, 15, 320, 290, 290);
-      lg.addColorStop(0, "rgba(255, 224, 140, 0.42)");
-      lg.addColorStop(1, "rgba(255, 224, 140, 0)");
-      ctx.fillStyle = lg;
-      ctx.fillRect(0, 0, W, H);
-    }
-
-    // Wooden desk surface & jar shadow
-    ctx.fillStyle = "#c69c6d";
-    ctx.fillRect(0, 468, W, 72);
-    ctx.fillStyle = "rgba(39, 51, 40, 0.16)";
-    ctx.beginPath();
-    ctx.ellipse(320, 488, 172, 16, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Clip to glass jar silhouette
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(320, 300, 210, 188, 0, 0, Math.PI * 2);
-    ctx.clip();
-
-    ctx.fillStyle = "rgba(255, 255, 255, 0.16)";
-    ctx.fillRect(100, 100, 440, 400);
-
-    // Pebble & soil & moss layers
-    ctx.fillStyle = "#8d8274";
-    ctx.fillRect(100, 442, 440, 60);
-    ctx.fillStyle = "#5c4433";
-    ctx.fillRect(100, 416, 440, 32);
-    ctx.fillStyle = "#5e8c4d";
-    ctx.beginPath();
-    ctx.ellipse(320, 418, 215, 24, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle floating dust/pollen motes
-    for (const m of MOTES) {
-      const mx = m.x + (reducedMotion ? 0 : Math.sin(t * 0.0009 + m.phase) * 12);
-      const my = m.y + (reducedMotion ? 0 : Math.cos(t * 0.0011 + m.phase) * 8);
-      ctx.fillStyle = state.lampOn ? "rgba(255, 244, 196, 0.35)" : "rgba(255, 255, 255, 0.22)";
-      ctx.beginPath();
-      ctx.arc(mx, my, m.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Plants
-    state.plants.forEach((p) => drawPlant(p, t));
-
-    // Visitors
-    visitors.forEach((v) => {
-      const sp = SPECIES[v.kind] || SPECIES.ladybug;
-      ctx.save();
-      if (v.kind === "firefly") {
-        ctx.shadowColor = "#fde047";
-        ctx.shadowBlur = 14;
-      }
-      ctx.fillStyle = sp.color;
-      ctx.beginPath();
-      ctx.arc(v.x, v.y, v.kind === "butterfly" ? 7 : 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    });
-
-    // Droplets
-    droplets.forEach((d) => {
-      ctx.fillStyle = `rgba(220, 245, 255, ${Math.max(0, d.alpha)})`;
-      ctx.beginPath();
-      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    ctx.restore();
-
-    // Jar rim & specular highlight
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.ellipse(320, 300, 210, 188, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Cork lid
-    ctx.fillStyle = "#b58458";
-    ctx.beginPath();
-    if (typeof ctx.roundRect === "function") {
-      ctx.roundRect(248, 92, 144, 30, 8);
-    } else {
-      ctx.rect(248, 92, 144, 30);
-    }
-    ctx.fill();
-    ctx.strokeStyle = "#8a603b";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Glass shine arc
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
-    ctx.lineWidth = 6;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.arc(320, 300, 182, -2.5, -1.9);
-    ctx.stroke();
-  }
-
-  // Pointer interaction (works on both mouse and touch)
-  canvas.addEventListener("pointerdown", (e) => {
+  // Canvas coordinate helper
+  function getCanvasPos(e) {
     const r = canvas.getBoundingClientRect();
-    const mx = ((e.clientX - r.left) / r.width) * W;
-    const my = ((e.clientY - r.top) / r.height) * H;
-    for (const v of visitors) {
-      if (Math.hypot(v.x - mx, v.y - my) < 28) {
-        unlock(v.kind);
-        v.vx = (Math.random() - 0.5) * 45;
-        v.vy = -24;
-        playTone(740, 0.08, "sine", 0.04);
-        showToast(`🐾 轻触了来访的 ${SPECIES[v.kind].name}！`);
-        return;
+    return {
+      x: ((e.clientX - r.left) / r.width) * W,
+      y: ((e.clientY - r.top) / r.height) * H
+    };
+  }
+
+  canvas.addEventListener("pointermove", (e) => {
+    const pos = getCanvasPos(e);
+    hoverPos = pos;
+    // Dragging on foggy glass wipes condensation!
+    if (isPointerDown && !pendingSeed && state.humidity > 76) {
+      if (Math.hypot(pos.x - 320, pos.y - 300) < 200) {
+        wipeClear = Math.min(1, wipeClear + 0.045);
+        if (Math.random() < 0.22) {
+          droplets.push({ x: pos.x, y: pos.y, r: 2.2, vy: 28, alpha: 0.75 });
+        }
       }
     }
   });
 
+  canvas.addEventListener("pointerleave", () => {
+    hoverPos = null;
+    isPointerDown = false;
+  });
+
+  canvas.addEventListener("pointerup", () => {
+    isPointerDown = false;
+  });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    isPointerDown = true;
+    const { x: mx, y: my } = getCanvasPos(e);
+
+    // 1. Planting mode
+    if (pendingSeed) {
+      if (mx >= 155 && mx <= 485 && my >= 160 && my <= 465) {
+        plantSeed(pendingSeed, mx);
+      } else {
+        showToast("请点击生态瓶内的苔藓区域播撒种子");
+      }
+      return;
+    }
+
+    // 2. Cork lid click toggles ventilation
+    if (mx >= 242 && mx <= 398 && my >= 64 && my <= 126) {
+      toggleLid();
+      return;
+    }
+
+    // 3. Visitor click
+    for (const v of visitors) {
+      if (Math.hypot(v.x - mx, v.y - my) < 28) {
+        unlock(v.kind);
+        v.vx = (Math.random() - 0.5) * 48;
+        if (v.kind !== "frog") v.vy = -24;
+        spawnParticles(v.x, v.y, "254, 240, 138", 10);
+        AudioEngine.playTone(760, 0.09, "sine", 0.04, state.sfxOn);
+        showToast(`🐾 轻触了来访的「${SPECIES[v.kind].name}」！`);
+        return;
+      }
+    }
+
+    // 4. Plant click (rustle + inspect)
+    let closest = null;
+    let bestDist = 34;
+    for (const p of state.plants) {
+      const baseY = Renderer.mossYAt(p.x);
+      const midY = baseY - (18 + p.growth * 48);
+      const d = Math.hypot(p.x - mx, midY - my);
+      if (d < bestDist) {
+        bestDist = d;
+        closest = p;
+      }
+    }
+    if (closest) {
+      closest.rustle = 1.0;
+      const sp = SPECIES[closest.species] || SPECIES.fern;
+      spawnParticles(closest.x, Renderer.mossYAt(closest.x) - 35, sp.glow ? "196, 181, 253" : "220, 252, 231", 8);
+      AudioEngine.playTone(620, 0.07, "sine", 0.03, state.sfxOn);
+      openInspector(closest);
+      return;
+    }
+
+    closeInspector();
+  });
+
+  // Plant Mode & Inspector Buttons
+  btnPlantRandom.addEventListener("click", () => {
+    if (pendingSeed) plantSeed(pendingSeed);
+  });
+  btnPlantCancel.addEventListener("click", () => setPendingSeed(null));
+  btnCloseInsp.addEventListener("click", closeInspector);
+  btnPrune.addEventListener("click", () => {
+    if (!selectedPlantId) return;
+    const idx = state.plants.findIndex((p) => p.id === selectedPlantId);
+    if (idx !== -1) {
+      const removed = state.plants.splice(idx, 1)[0];
+      const sp = SPECIES[removed.species] || SPECIES.fern;
+      AudioEngine.playTone(360, 0.08, "sine", 0.03, state.sfxOn);
+      showToast(`✂️ 已轻柔修剪「${sp.name}」`);
+      closeInspector();
+      updateUI();
+      saveState();
+    }
+  });
+
+  // Core Action Buttons
   btnMist.addEventListener("click", sprayMist);
+  btnLid.addEventListener("click", toggleLid);
+
   btnLamp.addEventListener("click", () => {
     state.lampOn = !state.lampOn;
-    playTone(state.lampOn ? 580 : 420, 0.07, "triangle", 0.035);
+    AudioEngine.playTone(state.lampOn ? 580 : 420, 0.07, "triangle", 0.035, state.sfxOn);
     syncStaticButtons();
     updateUI();
     saveState();
   });
+
   btnBoost.addEventListener("click", () => {
     state.plants.forEach((p) => { p.growth = Math.min(1, p.growth + 0.25); });
-    maybeSpawnVisitor();
-    playTone(640, 0.12, "sine", 0.035);
+    maybeSpawnVisitor(false);
+    AudioEngine.playTone(640, 0.12, "sine", 0.035, state.sfxOn);
     showToast("⏳ 时光悄然流过，瓶内草木抽枝成长");
-    saveState();
-  });
-  btnClear.addEventListener("click", () => {
-    state.plants = [];
-    visitors = [];
-    playTone(320, 0.1, "sine", 0.035);
     updateUI();
     saveState();
-    showToast("🧹 生态瓶已清空，重新撒下种子吧");
   });
 
-  document.querySelectorAll(".seed-btn").forEach((b) => {
-    b.addEventListener("click", () => plantSeed(b.dataset.seed));
+  // Safe two-step reset button
+  btnClear.addEventListener("click", () => {
+    if (!clearConfirmArmed) {
+      clearConfirmArmed = true;
+      btnClear.textContent = "⚠️ 再次点击确认清空植物";
+      btnClear.classList.add("confirm-danger");
+      clearTimeout(clearConfirmTimer);
+      clearConfirmTimer = setTimeout(() => {
+        clearConfirmArmed = false;
+        btnClear.textContent = "🧹 重置生态瓶";
+        btnClear.classList.remove("confirm-danger");
+      }, 3500);
+      return;
+    }
+    clearConfirmArmed = false;
+    clearTimeout(clearConfirmTimer);
+    btnClear.textContent = "🧹 重置生态瓶";
+    btnClear.classList.remove("confirm-danger");
+    state.plants = [];
+    visitors = [];
+    closeInspector();
+    AudioEngine.playTone(320, 0.1, "sine", 0.035, state.sfxOn);
+    updateUI();
+    saveState();
+    showToast("🧹 生态瓶已清空（生态手账已保留），重新撒下种子吧");
   });
 
+  // Topbar Controls
   btnSky.addEventListener("click", () => {
     const idx = (SKY_MODES.indexOf(state.skyMode) + 1) % SKY_MODES.length;
     state.skyMode = SKY_MODES[idx];
-    playTone(490, 0.07, "sine", 0.03);
+    AudioEngine.playTone(490, 0.07, "sine", 0.03, state.sfxOn);
+    updateUI();
+    saveState();
+  });
+
+  btnWeather.addEventListener("click", () => {
+    const idx = (WEATHERS.indexOf(state.weather) + 1) % WEATHERS.length;
+    state.weather = WEATHERS[idx];
+    AudioEngine.playTone(530, 0.07, "sine", 0.03, state.sfxOn);
+    showToast(`窗外切换为：${WEATHER_NAMES[state.weather]}`);
     updateUI();
     saveState();
   });
@@ -546,50 +716,94 @@
     saveState();
   });
 
-  btnNoise.addEventListener("click", () => {
-    const ac = ensureAudio();
-    if (!ac) return;
-    if (!noiseGain) {
-      const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const src = ac.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-      const lp = ac.createBiquadFilter();
-      lp.type = "lowpass";
-      lp.frequency.value = 520;
-      noiseGain = ac.createGain();
-      noiseGain.gain.value = 0;
-      src.connect(lp);
-      lp.connect(noiseGain);
-      noiseGain.connect(ac.destination);
-      src.start();
+  // Snapshot / Postcard Export
+  function saveSnapshot() {
+    try {
+      const link = document.createElement("a");
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+      link.download = `corner-terrarium-${stamp}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+      AudioEngine.playTone(820, 0.08, "triangle", 0.04, state.sfxOn);
+      showToast("📷 已保存当前生态瓶高清留影");
+    } catch (e) {
+      showToast("保存留影失败，请重试");
     }
-    noiseOn = !noiseOn;
-    btnNoise.classList.toggle("active", noiseOn);
-    btnNoise.setAttribute("aria-pressed", String(noiseOn));
-    noiseGain.gain.setTargetAtTime(noiseOn ? 0.045 : 0, ac.currentTime, 0.15);
+  }
+  btnPhoto.addEventListener("click", saveSnapshot);
+
+  // Volume & Focus Timer Controls
+  ambVolume.addEventListener("input", () => {
+    state.ambVolume = Number(ambVolume.value) / 100;
+    AudioEngine.setAmbienceVolume(state.ambVolume);
+    saveState();
   });
 
+  document.querySelectorAll(".focus-presets .mini-btn").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".focus-presets .mini-btn").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      focusPresetMin = Number(b.dataset.min) || 25;
+      if (!focusRunning) {
+        focusRemainingSec = focusPresetMin * 60;
+        updateFocusDisplay();
+      }
+    });
+  });
+
+  btnFocusToggle.addEventListener("click", () => {
+    focusRunning = !focusRunning;
+    AudioEngine.playTone(focusRunning ? 600 : 440, 0.07, "sine", 0.035, state.sfxOn);
+    if (focusRunning && state.soundMode === "off") {
+      showToast("▶ 专注开始！可按需开启上方林间细雨或微风白噪音");
+    }
+    updateFocusDisplay();
+  });
+
+  btnFocusReset.addEventListener("click", () => {
+    focusRunning = false;
+    focusRemainingSec = focusPresetMin * 60;
+    updateFocusDisplay();
+  });
+
+  // Zen Mode
   function setZen(on) {
     app.classList.toggle("zen-mode", on);
     btnExitZen.classList.toggle("hidden", !on);
+    if (on) {
+      setPendingSeed(null);
+      closeInspector();
+    }
   }
   btnZen.addEventListener("click", () => setZen(true));
   btnExitZen.addEventListener("click", () => setZen(false));
 
-  btnCodex.addEventListener("click", () => {
+  // Codex Modal with Category Filters & Hints
+  function renderCodex() {
+    const entries = Object.entries(SPECIES);
+    const total = entries.length;
+    const unlockedCount = state.discovered.length;
+    const pct = Math.round((unlockedCount / total) * 100);
+    codexBar.style.width = pct + "%";
+    codexPct.textContent = `${unlockedCount}/${total} (${pct}%)`;
+
     codexGrid.innerHTML = "";
-    Object.entries(SPECIES).forEach(([k, sp]) => {
-      const ok = state.discovered.includes(k);
-      const card = document.createElement("div");
-      card.className = "codex-card" + (ok ? "" : " locked");
-      card.innerHTML = ok
-        ? `<strong>${sp.name}</strong> · ${sp.rarity}<br/>${sp.desc}`
-        : `<strong>？？？</strong> · ${sp.rarity}<br/>调整温湿度与天色等待邂逅`;
-      codexGrid.appendChild(card);
-    });
+    entries
+      .filter(([, sp]) => codexCategory === "all" || sp.category === codexCategory)
+      .forEach(([k, sp]) => {
+        const ok = state.discovered.includes(k);
+        const card = document.createElement("div");
+        card.className = "codex-card" + (ok ? "" : " locked");
+        card.innerHTML = ok
+          ? `<div class="codex-card-head"><span class="swatch" style="background:${sp.color}"></span><strong>${sp.name}</strong><span class="codex-tag">${sp.rarity}</span></div><div>${sp.desc}</div>`
+          : `<div class="codex-card-head"><span class="swatch" style="background:#94a3b8"></span><strong>？？？</strong><span class="codex-tag">${sp.rarity}</span></div><div class="codex-hint">线索：${sp.hint}</div>`;
+        codexGrid.appendChild(card);
+      });
+  }
+
+  btnCodex.addEventListener("click", () => {
+    renderCodex();
     codexModal.classList.remove("hidden");
   });
   btnCloseCodex.addEventListener("click", () => codexModal.classList.add("hidden"));
@@ -597,30 +811,82 @@
     if (e.target === codexModal) codexModal.classList.add("hidden");
   });
 
+  codexTabs.querySelectorAll(".tab-btn").forEach((tb) => {
+    tb.addEventListener("click", () => {
+      codexCategory = tb.dataset.cat;
+      codexTabs.querySelectorAll(".tab-btn").forEach((x) => {
+        const active = x === tb;
+        x.classList.toggle("active", active);
+        x.setAttribute("aria-selected", String(active));
+      });
+      renderCodex();
+    });
+  });
+
+  // Keyboard Shortcuts
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (!codexModal.classList.contains("hidden")) codexModal.classList.add("hidden");
+      else if (pendingSeed) setPendingSeed(null);
+      else if (selectedPlantId) closeInspector();
       else if (app.classList.contains("zen-mode")) setZen(false);
       return;
     }
     if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
     if (e.code === "KeyM") sprayMist();
     else if (e.code === "KeyL") btnLamp.click();
+    else if (e.code === "KeyV") toggleLid();
     else if (e.code === "KeyT") btnBoost.click();
     else if (e.code === "KeyZ") setZen(!app.classList.contains("zen-mode"));
+    else if (e.code === "KeyC") btnCodex.click();
+    else if (e.code === "KeyP") saveSnapshot();
   });
 
+  // Pause & Background Growth Catch-up
+  let hiddenAt = null;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      saveState();
+    } else if (hiddenAt) {
+      const awaySec = Math.min(3600, (Date.now() - hiddenAt) / 1000);
+      hiddenAt = null;
+      if (awaySec > 5) {
+        state.plants.forEach((p) => { p.growth = Math.min(1, p.growth + awaySec * 0.0018); });
+        if (focusRunning) focusRemainingSec = Math.max(0, focusRemainingSec - awaySec);
+        updateUI();
+      }
+      last = performance.now();
+    }
+  });
+
+  // Init
   loadState();
+  updateFocusDisplay();
   setInterval(saveState, 15000);
   window.addEventListener("beforeunload", saveState);
 
   let last = performance.now();
   function loop(ts) {
-    const dt = Math.min(0.05, (ts - last) / 1000);
-    last = ts;
-    update(dt);
-    draw(ts);
+    if (!document.hidden) {
+      const dt = Math.min(0.05, Math.max(0, (ts - last) / 1000));
+      last = ts;
+      update(dt);
+      Renderer.render(ctx, {
+        state,
+        sky: getActiveSky(),
+        t: ts,
+        reducedMotion,
+        droplets,
+        visitors,
+        particles,
+        selectedPlantId,
+        pendingSeed,
+        hoverPos,
+        wipeClear
+      });
+    }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
-})();
+})(window);
