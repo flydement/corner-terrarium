@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>一角生态瓶 · Corner Terrarium</title>
+  <link rel="stylesheet" href="styles/style.css" />
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar ui-chrome">
+      <div class="brand">
+        <span class="leaf" aria-hidden="true">🌿</span>
+        <div>
+          <h1>一角生态瓶</h1>
+          <p id="skyLabel">自然天色 · 微型生态正在呼吸</p>
+        </div>
+      </div>
+      <div class="top-btns">
+        <button id="btnSky" class="btn" aria-label="切换天色模式">天色：自动</button>
+        <button id="btnNoise" class="btn" aria-pressed="false" aria-label="开关专注白噪音">🎧 专注白噪音</button>
+        <button id="btnSfx" class="btn" aria-pressed="true" aria-label="开关交互音效">🔊 音效</button>
+        <button id="btnCodex" class="btn" aria-label="打开生态手账">📖 生态手账 (<span id="codexCount">0</span>/12)</button>
+        <button id="btnZen" class="btn" aria-label="进入纯粹观赏模式">✨ 纯粹观赏</button>
+      </div>
+    </header>
+
+    <main class="stage-area">
+      <div class="jar-stage">
+        <canvas id="jarCanvas" width="640" height="540" aria-label="生态瓶画布，可轻触访客互动"></canvas>
+        <button id="btnExitZen" class="exit-zen hidden" aria-label="退出纯粹观赏模式">退出观赏模式 (Esc)</button>
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+      </div>
+
+      <aside class="dock ui-chrome">
+        <div class="card">
+          <h3>微气候状态</h3>
+          <div class="meter">
+            <span>💧 湿度 <strong id="humVal">60%</strong></span>
+            <div class="bar"><div id="humBar"></div></div>
+          </div>
+          <div class="meter">
+            <span>☀️ 光照 <strong id="lightVal">65%</strong></span>
+            <div class="bar"><div id="lightBar"></div></div>
+          </div>
+          <div class="meter">
+            <span>🌡️ 温度 <strong id="tempVal">22°C</strong></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>轻度照料</h3>
+          <div class="action-grid">
+            <button id="btnMist" class="act-btn" title="快捷键 M">💦 喷水雾</button>
+            <button id="btnLamp" class="act-btn" title="快捷键 L">💡 开小台灯</button>
+            <button id="btnBoost" class="act-btn" title="快捷键 T">⏳ 时光加速</button>
+            <button id="btnClear" class="act-btn">🧹 重置生态瓶</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>播撒种子（不同温湿度会触发稀有变异）</h3>
+          <div class="seed-grid">
+            <button class="seed-btn" data-seed="fern">🌱 蕨类孢子</button>
+            <button class="seed-btn" data-seed="mushroom">🍄 菌丝孢子</button>
+            <button class="seed-btn" data-seed="succulent">🪴 多肉叶插</button>
+            <button class="seed-btn" data-seed="bell">🔔 风铃花种</button>
+          </div>
+          <p class="shortcut-hint">快捷键：<kbd>M</kbd> 喷雾 · <kbd>L</kbd> 台灯 · <kbd>T</kbd> 加速 · <kbd>Z</kbd> 观赏 · 轻点瓶内访客可解锁图鉴</p>
+        </div>
+      </aside>
+    </main>
+
+    <div id="codexModal" class="modal-bg hidden" role="dialog" aria-modal="true" aria-labelledby="codexTitle">
+      <div class="modal-box">
+        <div class="modal-head">
+          <h2 id="codexTitle">生态手账（植物变异 & 随机访客）</h2>
+          <button id="btnCloseCodex" class="btn" aria-label="关闭生态手账">关闭</button>
+        </div>
+        <div id="codexGrid" class="codex-grid"></div>
+      </div>
+    </div>
+  </div>
+  <script src="js/game.js"></script>
+</body>
+</html>
