@@ -6,7 +6,7 @@
   let audioCtx = null;
   let masterAmbGain = null;
   let activeNodes = [];
-  let cricketTimer = null;
+  let ambienceTimer = null;
   let currentMode = "off";
   let currentVolume = 0.5;
 
@@ -56,8 +56,8 @@
   }
 
   function stopAmbience() {
-    clearInterval(cricketTimer);
-    cricketTimer = null;
+    clearInterval(ambienceTimer);
+    ambienceTimer = null;
     activeNodes.forEach((n) => {
       try {
         if (typeof n.stop === "function") n.stop();
@@ -82,11 +82,10 @@
 
     masterAmbGain = ac.createGain();
     masterAmbGain.gain.setValueAtTime(0.0001, ac.currentTime);
-    masterAmbGain.gain.linearRampToValueAtTime(0.09 * currentVolume, ac.currentTime + 0.45);
+    masterAmbGain.gain.linearRampToValueAtTime(0.095 * currentVolume, ac.currentTime + 0.5);
     masterAmbGain.connect(ac.destination);
 
     if (currentMode === "rain") {
-      // Soft pink noise rain bed + gentle low rumble
       const src = ac.createBufferSource();
       src.buffer = createNoiseBuffer(ac, 3, "pink");
       src.loop = true;
@@ -97,7 +96,7 @@
 
       const lp = ac.createBiquadFilter();
       lp.type = "lowpass";
-      lp.frequency.value = 1800;
+      lp.frequency.value = 1850;
 
       src.connect(hp);
       hp.connect(lp);
@@ -105,15 +104,14 @@
       src.start();
       activeNodes.push(src, hp, lp);
 
-      // Subtle intermittent droplet plinks
-      cricketTimer = setInterval(() => {
+      ambienceTimer = setInterval(() => {
         if (currentMode !== "rain" || !audioCtx || document.hidden) return;
         if (Math.random() < 0.45) {
           const o = audioCtx.createOscillator();
           const g = audioCtx.createGain();
           const now = audioCtx.currentTime;
           o.type = "sine";
-          const f = 900 + Math.random() * 700;
+          const f = 920 + Math.random() * 720;
           o.frequency.setValueAtTime(f, now);
           o.frequency.exponentialRampToValueAtTime(f * 1.35, now + 0.045);
           g.gain.setValueAtTime(0.012 * currentVolume, now);
@@ -125,7 +123,6 @@
         }
       }, 650);
     } else if (currentMode === "breeze") {
-      // Modulated bandpass brown noise for leaves in breeze
       const src = ac.createBufferSource();
       src.buffer = createNoiseBuffer(ac, 4, "brown");
       src.loop = true;
@@ -151,7 +148,6 @@
       lfo.start();
       activeNodes.push(src, bp, lfo, lfoGain);
     } else if (currentMode === "night") {
-      // Quiet night air bed + soft distant cricket chirps
       const src = ac.createBufferSource();
       src.buffer = createNoiseBuffer(ac, 3, "brown");
       src.loop = true;
@@ -169,7 +165,7 @@
       src.start();
       activeNodes.push(src, lp, bedGain);
 
-      cricketTimer = setInterval(() => {
+      ambienceTimer = setInterval(() => {
         if (currentMode !== "night" || !audioCtx || document.hidden) return;
         if (Math.random() < 0.65) {
           const baseF = 3600 + Math.random() * 450;
@@ -189,13 +185,53 @@
           }
         }
       }, 1700);
+    } else if (currentMode === "cozy") {
+      // Warm analog room hum + gentle vinyl/fireplace soft crackles
+      const src = ac.createBufferSource();
+      src.buffer = createNoiseBuffer(ac, 4, "brown");
+      src.loop = true;
+
+      const lp = ac.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 210;
+
+      const warmOsc = ac.createOscillator();
+      warmOsc.type = "sine";
+      warmOsc.frequency.value = 110;
+      const warmGain = ac.createGain();
+      warmGain.gain.value = 0.06;
+
+      src.connect(lp);
+      lp.connect(masterAmbGain);
+      warmOsc.connect(warmGain);
+      warmGain.connect(masterAmbGain);
+      src.start();
+      warmOsc.start();
+      activeNodes.push(src, lp, warmOsc, warmGain);
+
+      ambienceTimer = setInterval(() => {
+        if (currentMode !== "cozy" || !audioCtx || document.hidden) return;
+        if (Math.random() < 0.5) {
+          const now = audioCtx.currentTime;
+          const pop = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          pop.type = "triangle";
+          pop.frequency.setValueAtTime(1600 + Math.random() * 1400, now);
+          g.gain.setValueAtTime(0.008 * currentVolume, now);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.016);
+          pop.connect(g);
+          g.connect(audioCtx.destination);
+          pop.start(now);
+          pop.stop(now + 0.02);
+        }
+      }, 420);
     }
   }
 
   function setAmbienceVolume(vol) {
     currentVolume = Math.max(0, Math.min(1, vol));
     if (masterAmbGain && audioCtx) {
-      masterAmbGain.gain.setTargetAtTime(0.09 * currentVolume, audioCtx.currentTime, 0.08);
+      masterAmbGain.gain.setTargetAtTime(0.095 * currentVolume, audioCtx.currentTime, 0.08);
     }
   }
 
@@ -218,6 +254,28 @@
     } catch (e) {}
   }
 
+  function playGlassTap(enabled) {
+    if (!enabled) return;
+    try {
+      const ac = ensureAudio();
+      if (!ac) return;
+      const now = ac.currentTime;
+      [1318.5, 2637, 3520].forEach((freq, idx) => {
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.type = "sine";
+        o.frequency.setValueAtTime(freq, now);
+        const amp = idx === 0 ? 0.028 : idx === 1 ? 0.014 : 0.007;
+        g.gain.setValueAtTime(amp, now);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + (0.18 - idx * 0.04));
+        o.connect(g);
+        g.connect(ac.destination);
+        o.start(now);
+        o.stop(now + 0.2);
+      });
+    } catch (e) {}
+  }
+
   function playMistSound(enabled) {
     if (!enabled) return;
     try {
@@ -225,20 +283,20 @@
       if (!ac) return;
       const now = ac.currentTime;
       const src = ac.createBufferSource();
-      src.buffer = createNoiseBuffer(ac, 0.28, "white");
-      const hp = ac.createBiquadFilter();
-      hp.type = "bandpass";
-      hp.frequency.setValueAtTime(3200, now);
-      hp.Q.value = 0.9;
+      src.buffer = createNoiseBuffer(ac, 0.3, "white");
+      const bp = ac.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(3400, now);
+      bp.Q.value = 0.85;
       const g = ac.createGain();
       g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.045, now + 0.03);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
-      src.connect(hp);
-      hp.connect(g);
+      g.gain.linearRampToValueAtTime(0.048, now + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+      src.connect(bp);
+      bp.connect(g);
       g.connect(ac.destination);
       src.start(now);
-      src.stop(now + 0.27);
+      src.stop(now + 0.3);
     } catch (e) {}
   }
 
@@ -246,7 +304,7 @@
     if (!enabled) return;
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((n, idx) => {
-      setTimeout(() => playTone(n, 0.22, "triangle", 0.04, true), idx * 85);
+      setTimeout(() => playTone(n, 0.24, "triangle", 0.04, true), idx * 85);
     });
   }
 
@@ -255,6 +313,7 @@
     setAmbienceVolume,
     stopAmbience,
     playTone,
+    playGlassTap,
     playMistSound,
     playUnlockChime
   };

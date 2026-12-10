@@ -5,8 +5,8 @@
 
   Terrarium.W = 640;
   Terrarium.H = 540;
-  Terrarium.STORAGE_KEY = "corner_terrarium_v2";
-  Terrarium.LEGACY_KEY = "corner_terrarium_v1";
+  Terrarium.STORAGE_KEY = "corner_terrarium_v3";
+  Terrarium.LEGACY_KEYS = ["corner_terrarium_v2", "corner_terrarium_v1"];
 
   Terrarium.SPECIES = {
     // 6 Common Plants
@@ -212,9 +212,9 @@
   ];
 
   Terrarium.DECOR_ITEMS = [
-    { id: "stone", icon: "🪨", name: "青苔石" },
-    { id: "wood", icon: "🪵", name: "微缩沉木" },
-    { id: "lantern", icon: "🏮", name: "小石灯笼" }
+    { id: "stone", icon: "🪨", name: "青苔石", defaultX: 418 },
+    { id: "wood", icon: "🪵", name: "微缩沉木", defaultX: 222 },
+    { id: "lantern", icon: "🏮", name: "小石灯笼", defaultX: 324 }
   ];
 
   Terrarium.SKY_MODES = ["auto", "dawn", "day", "dusk", "night"];
@@ -237,6 +237,61 @@
     { id: "off", label: "静音" },
     { id: "rain", label: "林间细雨" },
     { id: "breeze", label: "微风树叶" },
-    { id: "night", label: "夜虫轻鸣" }
+    { id: "night", label: "夜虫轻鸣" },
+    { id: "cozy", label: "暖灯低语" }
+  ];
+
+  Terrarium.BIOME_PRESETS = [
+    {
+      id: "moss_forest",
+      name: "晨露蕨林",
+      jarStyle: "globe",
+      skyMode: "dawn",
+      weather: "rain",
+      humidity: 76,
+      lampOn: false,
+      lidOpen: false,
+      decor: { stone: true, wood: true, lantern: false },
+      decorPos: { stone: 422, wood: 220, lantern: 324 },
+      plants: [
+        { base: "fern", species: "star_fern", x: 245, growth: 0.65 },
+        { base: "mushroom", species: "dew_mushroom", x: 315, growth: 0.55 },
+        { base: "clover", species: "clover", x: 382, growth: 0.72 }
+      ]
+    },
+    {
+      id: "night_glow",
+      name: "星夜荧光",
+      jarStyle: "wardian",
+      skyMode: "night",
+      weather: "clear",
+      humidity: 78,
+      lampOn: true,
+      lidOpen: false,
+      decor: { stone: false, wood: true, lantern: true },
+      decorPos: { stone: 418, wood: 215, lantern: 332 },
+      plants: [
+        { base: "mushroom", species: "dew_mushroom", x: 255, growth: 0.78 },
+        { base: "pitcher", species: "crystal_pitcher", x: 392, growth: 0.68 },
+        { base: "fern", species: "star_fern", x: 438, growth: 0.58 }
+      ]
+    },
+    {
+      id: "sunny_succulent",
+      name: "晴日多肉",
+      jarStyle: "mason",
+      skyMode: "day",
+      weather: "clear",
+      humidity: 48,
+      lampOn: true,
+      lidOpen: true,
+      decor: { stone: true, wood: false, lantern: false },
+      decorPos: { stone: 410, wood: 222, lantern: 324 },
+      plants: [
+        { base: "succulent", species: "moon_succulent", x: 240, growth: 0.72 },
+        { base: "bell", species: "glass_bell", x: 326, growth: 0.8 },
+        { base: "succulent", species: "succulent", x: 382, growth: 0.6 }
+      ]
+    }
   ];
 })(window);

@@ -2,7 +2,10 @@
   "use strict";
 
   const Terrarium = global.Terrarium;
-  const { W, H, SPECIES, SEEDS, JARS, DECOR_ITEMS, SKY_MODES, SKY_NAMES, WEATHERS, WEATHER_NAMES, SOUNDSCAPES } = Terrarium;
+  const {
+    W, H, SPECIES, SEEDS, JARS, DECOR_ITEMS, SKY_MODES, SKY_NAMES,
+    WEATHERS, WEATHER_NAMES, SOUNDSCAPES, BIOME_PRESETS
+  } = Terrarium;
   const AudioEngine = Terrarium.Audio;
   const Renderer = Terrarium.Renderer;
 
@@ -41,11 +44,15 @@
   const inspDot = document.getElementById("inspDot");
   const inspName = document.getElementById("inspName");
   const inspMeta = document.getElementById("inspMeta");
+  const btnMoveLeft = document.getElementById("btnMoveLeft");
+  const btnMoveRight = document.getElementById("btnMoveRight");
   const btnPrune = document.getElementById("btnPrune");
   const btnCloseInsp = document.getElementById("btnCloseInsp");
 
+  const slotSwitcher = document.getElementById("slotSwitcher");
   const jarSwitcher = document.getElementById("jarSwitcher");
   const decorSwitcher = document.getElementById("decorSwitcher");
+  const presetSwitcher = document.getElementById("presetSwitcher");
   const seedGrid = document.getElementById("seedGrid");
   const soundSwitcher = document.getElementById("soundSwitcher");
   const ambVolume = document.getElementById("ambVolume");
@@ -55,6 +62,8 @@
   const humBar = document.getElementById("humBar");
   const lightVal = document.getElementById("lightVal");
   const lightBar = document.getElementById("lightBar");
+  const vitalVal = document.getElementById("vitalVal");
+  const vitalBar = document.getElementById("vitalBar");
   const tempVal = document.getElementById("tempVal");
   const lidVal = document.getElementById("lidVal");
 
@@ -72,37 +81,59 @@
   const codexModal = document.getElementById("codexModal");
   const btnCloseCodex = document.getElementById("btnCloseCodex");
   const codexGrid = document.getElementById("codexGrid");
+  const diaryList = document.getElementById("diaryList");
   const codexBar = document.getElementById("codexBar");
   const codexPct = document.getElementById("codexPct");
   const codexTabs = document.getElementById("codexTabs");
+  const btnExportSave = document.getElementById("btnExportSave");
+  const btnImportSave = document.getElementById("btnImportSave");
+  const importFileInput = document.getElementById("importFileInput");
 
-  // Persistent State
-  let state = {
-    humidity: 62,
-    light: 68,
-    lampOn: false,
-    lidOpen: false,
-    skyMode: "auto",
-    weather: "clear",
-    jarStyle: "globe",
-    decor: { stone: true, wood: false, lantern: false },
+  function createDefaultJar(index) {
+    return {
+      name: `生态瓶 #${index + 1}`,
+      humidity: 62,
+      light: 68,
+      lampOn: false,
+      lidOpen: false,
+      skyMode: "auto",
+      weather: "clear",
+      jarStyle: index === 1 ? "mason" : index === 2 ? "wardian" : "globe",
+      decor: { stone: true, wood: false, lantern: false },
+      decorPos: { stone: 418, wood: 222, lantern: 324 },
+      plants: []
+    };
+  }
+
+  // Root Persistent Profile (3 Jar Slots + Shared Codex, Diary, Audio & Focus Stats)
+  let profile = {
+    activeSlot: 0,
     sfxOn: true,
     soundMode: "off",
     ambVolume: 0.5,
     focusCompleted: 0,
-    plants: [],
     discovered: [],
+    diary: [],
+    slots: [createDefaultJar(0), createDefaultJar(1), createDefaultJar(2)],
     lastSaved: Date.now()
   };
+
+  function currentJar() {
+    return profile.slots[profile.activeSlot] || profile.slots[0];
+  }
 
   // Ephemeral Runtime State
   let droplets = [];
   let visitors = [];
   let particles = [];
+  let ripples = [];
+  let mistSprayTimer = 0;
   let toastTimer = null;
   let uiAccum = 0;
-  let wipeClear = 0;
   let isPointerDown = false;
+  let pointerMoved = false;
+  let pointerStart = null;
+  let draggingDecor = null;
   let pendingSeed = null;
   let selectedPlantId = null;
   let hoverPos = null;
@@ -122,6 +153,13 @@
     toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2800);
   }
 
+  function addDiary(text) {
+    const now = new Date();
+    const time = `${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    profile.diary.unshift({ time, text });
+    if (profile.diary.length > 35) profile.diary.length = 35;
+  }
+
   function spawnParticles(x, y, colorRgb, count) {
     for (let i = 0; i < (count || 10); i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -139,7 +177,8 @@
   }
 
   function getActiveSky() {
-    if (state.skyMode !== "auto") return state.skyMode;
+    const jar = currentJar();
+    if (jar.skyMode !== "auto") return jar.skyMode;
     const h = new Date().getHours();
     if (h >= 5 && h < 9) return "dawn";
     if (h >= 9 && h < 17) return "day";
@@ -147,76 +186,127 @@
     return "night";
   }
 
+  function computeVitality(jar) {
+    if (!jar.plants.length) return 15;
+    const avgGrowth = jar.plants.reduce((s, p) => s + (p.growth || 0), 0) / jar.plants.length;
+    const uniqueTypes = new Set(jar.plants.map((p) => p.species)).size;
+    const humScore = 1 - Math.min(1, Math.abs(jar.humidity - 65) / 50);
+    const score = 20 + avgGrowth * 40 + Math.min(4, uniqueTypes) * 6 + humScore * 16;
+    return Math.round(Math.max(10, Math.min(100, score)));
+  }
+
   function unlock(key) {
     if (!SPECIES[key]) return;
-    if (!state.discovered.includes(key)) {
-      state.discovered.push(key);
-      codexCount.textContent = state.discovered.length;
-      AudioEngine.playUnlockChime(state.sfxOn);
+    if (!profile.discovered.includes(key)) {
+      profile.discovered.push(key);
+      codexCount.textContent = profile.discovered.length;
+      AudioEngine.playUnlockChime(profile.sfxOn);
       showToast(`✨ 图鉴解锁：${SPECIES[key].name}（${SPECIES[key].rarity}）`);
+      addDiary(`解锁新图鉴「${SPECIES[key].name}」（${SPECIES[key].rarity}）`);
       saveState();
     }
   }
 
   function saveState() {
-    state.lastSaved = Date.now();
+    profile.lastSaved = Date.now();
     try {
-      localStorage.setItem(Terrarium.STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(Terrarium.STORAGE_KEY, JSON.stringify(profile));
     } catch (e) {}
+  }
+
+  function hydrateSlot(slot, idx) {
+    const base = createDefaultJar(idx);
+    return {
+      ...base,
+      ...(slot || {}),
+      decor: { ...base.decor, ...((slot && slot.decor) || {}) },
+      decorPos: { ...base.decorPos, ...((slot && slot.decorPos) || {}) },
+      plants: Array.isArray(slot && slot.plants) ? slot.plants : []
+    };
   }
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(Terrarium.STORAGE_KEY) || localStorage.getItem(Terrarium.LEGACY_KEY);
+      let raw = localStorage.getItem(Terrarium.STORAGE_KEY);
+      if (!raw && Array.isArray(Terrarium.LEGACY_KEYS)) {
+        for (const k of Terrarium.LEGACY_KEYS) {
+          const legacy = localStorage.getItem(k);
+          if (legacy) {
+            raw = legacy;
+            break;
+          }
+        }
+      }
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
-          state = {
-            ...state,
-            ...parsed,
-            decor: { ...state.decor, ...(parsed.decor || {}) },
-            plants: Array.isArray(parsed.plants) ? parsed.plants : [],
-            discovered: Array.isArray(parsed.discovered) ? parsed.discovered : []
-          };
-          const offlineSec = Math.min(7200, Math.max(0, (Date.now() - (state.lastSaved || Date.now())) / 1000));
-          if (offlineSec > 15 && state.plants.length > 0) {
-            state.plants.forEach((p) => {
-              p.growth = Math.min(1, (p.growth || 0.15) + offlineSec * 0.0018);
+          if (Array.isArray(parsed.slots)) {
+            profile = {
+              ...profile,
+              ...parsed,
+              discovered: Array.isArray(parsed.discovered) ? parsed.discovered : [],
+              diary: Array.isArray(parsed.diary) ? parsed.diary : [],
+              slots: [0, 1, 2].map((i) => hydrateSlot(parsed.slots[i], i))
+            };
+          } else {
+            // Migrate v1/v2 flat state into slot #0
+            profile.sfxOn = parsed.sfxOn !== false;
+            profile.ambVolume = typeof parsed.ambVolume === "number" ? parsed.ambVolume : 0.5;
+            profile.focusCompleted = parsed.focusCompleted || 0;
+            profile.discovered = Array.isArray(parsed.discovered) ? parsed.discovered : [];
+            profile.lastSaved = parsed.lastSaved || Date.now();
+            profile.slots[0] = hydrateSlot(parsed, 0);
+          }
+
+          const offlineSec = Math.min(7200, Math.max(0, (Date.now() - (profile.lastSaved || Date.now())) / 1000));
+          if (offlineSec > 15) {
+            let grew = false;
+            profile.slots.forEach((slot) => {
+              slot.plants.forEach((p) => {
+                if (p.growth < 1) {
+                  p.growth = Math.min(1, (p.growth || 0.15) + offlineSec * 0.0018);
+                  grew = true;
+                }
+              });
             });
-            showToast(`🌱 离开期间植物静静生长了 ${Math.max(1, Math.round(offlineSec / 60))} 分钟`);
+            if (grew) {
+              showToast(`🌱 离开期间瓶内植物静静生长了 ${Math.max(1, Math.round(offlineSec / 60))} 分钟`);
+            }
           }
         }
       } else {
         plantSeed("fern", 242, true);
         plantSeed("bell", 386, true);
+        addDiary("开启了你的第一只一角生态瓶");
       }
     } catch (e) {
       plantSeed("fern", 242, true);
       plantSeed("bell", 386, true);
     }
 
-    ambVolume.value = Math.round((state.ambVolume || 0.5) * 100);
-    // Soundscapes stay off on initial page load until user interacts (browser autoplay policy)
-    state.soundMode = "off";
+    ambVolume.value = Math.round((profile.ambVolume || 0.5) * 100);
+    profile.soundMode = "off";
     renderDynamicControls();
     syncStaticButtons();
     updateUI();
   }
 
   function resolveSpecies(seedType) {
+    const jar = currentJar();
     const sky = getActiveSky();
-    if (seedType === "fern" && state.humidity >= 72 && (sky === "night" || sky === "dawn")) return "star_fern";
-    if (seedType === "mushroom" && state.humidity >= 75) return "dew_mushroom";
-    if (seedType === "succulent" && state.humidity <= 52 && state.lampOn) return "moon_succulent";
-    if (seedType === "bell" && state.light >= 78) return "glass_bell";
-    if (seedType === "clover" && state.humidity >= 55 && state.humidity <= 70 && (sky === "day" || sky === "dawn")) return "lucky_clover";
-    if (seedType === "pitcher" && state.humidity >= 74 && state.lampOn) return "crystal_pitcher";
+    if (seedType === "fern" && jar.humidity >= 72 && (sky === "night" || sky === "dawn")) return "star_fern";
+    if (seedType === "mushroom" && jar.humidity >= 75) return "dew_mushroom";
+    if (seedType === "succulent" && jar.humidity <= 52 && jar.lampOn) return "moon_succulent";
+    if (seedType === "bell" && jar.light >= 78) return "glass_bell";
+    if (seedType === "clover" && jar.humidity >= 55 && jar.humidity <= 70 && (sky === "day" || sky === "dawn")) return "lucky_clover";
+    if (seedType === "pitcher" && jar.humidity >= 74 && jar.lampOn) return "crystal_pitcher";
     return seedType;
   }
 
   function plantSeed(seedType, fixedX, silent) {
-    if (state.plants.length >= 12) {
-      showToast("生态瓶已经满满当当啦，可点击单株植物修剪，或重置造景～");
+    const jar = currentJar();
+    if (jar.plants.length >= 12) {
+      showToast("当前生态瓶已经满满当当啦，可修剪单株或切换其他瓶架槽位～");
       setPendingSeed(null);
       return;
     }
@@ -233,18 +323,51 @@
       swayPhase: Math.random() * Math.PI * 2,
       rustle: 0.6
     };
-    state.plants.push(plant);
-    state.plants.sort((a, b) => a.x - b.x);
+    jar.plants.push(plant);
+    jar.plants.sort((a, b) => a.x - b.x);
 
     if (!silent) {
-      AudioEngine.playTone(SPECIES[species].glow ? 680 : 520, 0.1, "sine", 0.04, state.sfxOn);
+      AudioEngine.playTone(SPECIES[species].glow ? 680 : 520, 0.1, "sine", 0.04, profile.sfxOn);
       spawnParticles(x, Renderer.mossYAt(x) - 10, SPECIES[species].glow ? "186, 230, 253" : "187, 247, 208", 12);
       if (SPECIES[species].glow) {
         showToast(`🌟 触发稀有变异！种下了「${SPECIES[species].name}」`);
+        addDiary(`在${jar.name}中触发稀有变异「${SPECIES[species].name}」`);
       }
     }
     unlock(species);
     setPendingSeed(null);
+    updateUI();
+    saveState();
+  }
+
+  function applyPreset(preset) {
+    const jar = currentJar();
+    jar.jarStyle = preset.jarStyle;
+    jar.skyMode = preset.skyMode;
+    jar.weather = preset.weather;
+    jar.humidity = preset.humidity;
+    jar.lampOn = preset.lampOn;
+    jar.lidOpen = preset.lidOpen;
+    jar.decor = { ...preset.decor };
+    jar.decorPos = { ...preset.decorPos };
+    jar.plants = preset.plants.map((p, idx) => ({
+      id: Date.now() + idx + Math.random(),
+      base: p.base,
+      species: p.species,
+      x: p.x,
+      growth: p.growth,
+      swayPhase: Math.random() * Math.PI * 2,
+      rustle: 0.5
+    }));
+    jar.plants.forEach((p) => unlock(p.species));
+    visitors = [];
+    closeInspector();
+    setPendingSeed(null);
+    AudioEngine.playUnlockChime(profile.sfxOn);
+    showToast(`✨ 已为 ${jar.name} 应用「${preset.name}」灵感造景`);
+    addDiary(`为${jar.name}应用了「${preset.name}」主题造景`);
+    renderDynamicControls();
+    syncStaticButtons();
     updateUI();
     saveState();
   }
@@ -279,9 +402,10 @@
   }
 
   function sprayMist() {
-    state.humidity = Math.min(100, state.humidity + 14);
-    wipeClear = Math.max(0, wipeClear - 0.5);
-    for (let i = 0; i < 20; i++) {
+    const jar = currentJar();
+    jar.humidity = Math.min(100, jar.humidity + 14);
+    mistSprayTimer = 0.75;
+    for (let i = 0; i < 22; i++) {
       droplets.push({
         x: 155 + Math.random() * 330,
         y: 120 + Math.random() * 260,
@@ -290,35 +414,37 @@
         alpha: 0.88
       });
     }
-    AudioEngine.playMistSound(state.sfxOn);
+    AudioEngine.playMistSound(profile.sfxOn);
     showToast("💦 喷洒了细腻水雾，玻璃壁凝起水珠");
     updateUI();
     saveState();
   }
 
   function toggleLid() {
-    state.lidOpen = !state.lidOpen;
-    AudioEngine.playTone(state.lidOpen ? 460 : 340, 0.08, "triangle", 0.035, state.sfxOn);
-    showToast(state.lidOpen ? "🫧 已轻启瓶盖，微风进入，湿度将缓缓下降" : "🪵 已盖紧软木塞，瓶内水汽保持温润");
+    const jar = currentJar();
+    jar.lidOpen = !jar.lidOpen;
+    AudioEngine.playTone(jar.lidOpen ? 460 : 340, 0.08, "triangle", 0.035, profile.sfxOn);
+    showToast(jar.lidOpen ? "🫧 已轻启瓶盖，微风进入，湿度将缓缓下降" : "🪵 已盖紧软木塞，瓶内水汽保持温润");
     syncStaticButtons();
     updateUI();
     saveState();
   }
 
   function maybeSpawnVisitor(force) {
-    if ((!force && visitors.length >= 3) || state.plants.length === 0) return;
+    const jar = currentJar();
+    if ((!force && visitors.length >= 3) || jar.plants.length === 0) return;
     const sky = getActiveSky();
     const candidates = [];
 
     if (sky === "night") {
       candidates.push("firefly");
-      if (state.lampOn) candidates.push("moth", "moth");
+      if (jar.lampOn) candidates.push("moth", "moth");
     } else {
       candidates.push("ladybug");
     }
-    if (state.humidity > 70) candidates.push("snail");
-    if (state.humidity >= 80 || state.weather === "rain") candidates.push("frog");
-    if (state.plants.some((p) => p.growth > 0.7)) candidates.push("butterfly");
+    if (jar.humidity > 70) candidates.push("snail");
+    if (jar.humidity >= 80 || jar.weather === "rain") candidates.push("frog");
+    if (jar.plants.some((p) => p.growth > 0.7)) candidates.push("butterfly");
 
     const kind = candidates[Math.floor(Math.random() * candidates.length)] || "ladybug";
     const isGround = kind === "frog";
@@ -333,21 +459,48 @@
       y,
       vx,
       vy,
+      hopVy: 0,
+      perchTimer: 0,
       phase: Math.random() * Math.PI * 2,
-      life: 26 + Math.random() * 18
+      life: 28 + Math.random() * 18
     });
   }
 
   function renderDynamicControls() {
+    const jar = currentJar();
+
+    // 3-slot switcher
+    slotSwitcher.innerHTML = "";
+    profile.slots.forEach((slot, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "chip" + (profile.activeSlot === idx ? " active" : "");
+      btn.textContent = `${slot.name} (${slot.plants.length})`;
+      btn.addEventListener("click", () => {
+        if (profile.activeSlot === idx) return;
+        profile.activeSlot = idx;
+        visitors = [];
+        droplets = [];
+        closeInspector();
+        setPendingSeed(null);
+        AudioEngine.playTone(580, 0.06, "sine", 0.03, profile.sfxOn);
+        renderDynamicControls();
+        syncStaticButtons();
+        updateUI();
+        saveState();
+        showToast(`已切换至 ${slot.name}`);
+      });
+      slotSwitcher.appendChild(btn);
+    });
+
     // Jar style chips
     jarSwitcher.innerHTML = "";
     JARS.forEach((j) => {
       const btn = document.createElement("button");
-      btn.className = "chip" + (state.jarStyle === j.id ? " active" : "");
+      btn.className = "chip" + (jar.jarStyle === j.id ? " active" : "");
       btn.textContent = j.name;
       btn.addEventListener("click", () => {
-        state.jarStyle = j.id;
-        AudioEngine.playTone(540, 0.06, "sine", 0.03, state.sfxOn);
+        jar.jarStyle = j.id;
+        AudioEngine.playTone(540, 0.06, "sine", 0.03, profile.sfxOn);
         renderDynamicControls();
         saveState();
       });
@@ -357,18 +510,28 @@
     // Decor chips
     decorSwitcher.innerHTML = "";
     DECOR_ITEMS.forEach((d) => {
-      const active = !!(state.decor && state.decor[d.id]);
+      const active = !!(jar.decor && jar.decor[d.id]);
       const btn = document.createElement("button");
       btn.className = "chip" + (active ? " active" : "");
       btn.textContent = `${d.icon} ${d.name}`;
       btn.setAttribute("aria-pressed", String(active));
       btn.addEventListener("click", () => {
-        state.decor[d.id] = !state.decor[d.id];
-        AudioEngine.playTone(state.decor[d.id] ? 600 : 410, 0.06, "triangle", 0.03, state.sfxOn);
+        jar.decor[d.id] = !jar.decor[d.id];
+        AudioEngine.playTone(jar.decor[d.id] ? 600 : 410, 0.06, "triangle", 0.03, profile.sfxOn);
         renderDynamicControls();
         saveState();
       });
       decorSwitcher.appendChild(btn);
+    });
+
+    // Biome presets
+    presetSwitcher.innerHTML = "";
+    BIOME_PRESETS.forEach((pr) => {
+      const btn = document.createElement("button");
+      btn.className = "chip";
+      btn.textContent = pr.name;
+      btn.addEventListener("click", () => applyPreset(pr));
+      presetSwitcher.appendChild(btn);
     });
 
     // Seed buttons
@@ -379,11 +542,8 @@
       btn.dataset.seed = s.id;
       btn.textContent = `${s.icon} ${s.label}`;
       btn.addEventListener("click", () => {
-        if (pendingSeed === s.id) {
-          plantSeed(s.id);
-        } else {
-          setPendingSeed(s.id);
-        }
+        if (pendingSeed === s.id) plantSeed(s.id);
+        else setPendingSeed(s.id);
       });
       seedGrid.appendChild(btn);
     });
@@ -392,12 +552,12 @@
     soundSwitcher.innerHTML = "";
     SOUNDSCAPES.forEach((sc) => {
       const btn = document.createElement("button");
-      btn.className = "chip" + (state.soundMode === sc.id ? " active" : "");
+      btn.className = "chip" + (profile.soundMode === sc.id ? " active" : "");
       btn.textContent = sc.label;
-      btn.setAttribute("aria-pressed", String(state.soundMode === sc.id));
+      btn.setAttribute("aria-pressed", String(profile.soundMode === sc.id));
       btn.addEventListener("click", () => {
-        state.soundMode = sc.id;
-        AudioEngine.setAmbience(sc.id, state.ambVolume);
+        profile.soundMode = sc.id;
+        AudioEngine.setAmbience(sc.id, profile.ambVolume);
         renderDynamicControls();
       });
       soundSwitcher.appendChild(btn);
@@ -405,14 +565,15 @@
   }
 
   function syncStaticButtons() {
-    btnLamp.textContent = state.lampOn ? "💡 关小台灯" : "💡 开小台灯";
-    btnLamp.classList.toggle("active", !!state.lampOn);
-    btnLid.textContent = state.lidOpen ? "🪵 盖紧瓶盖" : "🫧 开盖透气";
-    btnLid.classList.toggle("vent-on", !!state.lidOpen);
-    btnSfx.textContent = state.sfxOn ? "🔊 音效" : "🔇 静音";
-    btnSfx.setAttribute("aria-pressed", String(!!state.sfxOn));
-    codexCount.textContent = state.discovered.length;
-    focusCountBadge.textContent = `专注 ${state.focusCompleted || 0} 次`;
+    const jar = currentJar();
+    btnLamp.textContent = jar.lampOn ? "💡 关小台灯" : "💡 开小台灯";
+    btnLamp.classList.toggle("active", !!jar.lampOn);
+    btnLid.textContent = jar.lidOpen ? "🪵 盖紧瓶盖" : "🫧 开盖透气";
+    btnLid.classList.toggle("vent-on", !!jar.lidOpen);
+    btnSfx.textContent = profile.sfxOn ? "🔊 音效" : "🔇 静音";
+    btnSfx.setAttribute("aria-pressed", String(!!profile.sfxOn));
+    codexCount.textContent = profile.discovered.length;
+    focusCountBadge.textContent = `专注 ${profile.focusCompleted || 0} 次`;
   }
 
   function updateFocusDisplay() {
@@ -424,34 +585,45 @@
   }
 
   function updateUI() {
+    const jar = currentJar();
     const sky = getActiveSky();
     document.body.dataset.sky = sky;
-    skyLabel.textContent = `当前天色：${SKY_NAMES[sky]} · ${WEATHER_NAMES[state.weather]} · 瓶内 ${state.plants.length} 株植物`;
-    btnSky.textContent = `天色：${SKY_NAMES[state.skyMode]}`;
-    btnWeather.textContent = `天气：${WEATHER_NAMES[state.weather]}`;
+    skyLabel.textContent = `${jar.name} · ${SKY_NAMES[sky]} · ${WEATHER_NAMES[jar.weather]} · 瓶内 ${jar.plants.length} 株`;
+    btnSky.textContent = `天色：${SKY_NAMES[jar.skyMode]}`;
+    btnWeather.textContent = `天气：${WEATHER_NAMES[jar.weather]}`;
 
-    const hum = Math.round(state.humidity);
+    const hum = Math.round(jar.humidity);
     humVal.textContent = hum + "%";
     humBar.style.width = hum + "%";
 
-    const weatherLightPenalty = state.weather === "clear" ? 0 : -10;
+    const weatherLightPenalty = jar.weather === "clear" ? 0 : -10;
     const baseLight = sky === "night" ? 22 : sky === "dusk" ? 48 : sky === "dawn" ? 64 : 78;
-    const effLight = Math.max(10, Math.min(100, baseLight + weatherLightPenalty + (state.lampOn ? 24 : 0)));
-    state.light = effLight;
+    const effLight = Math.max(10, Math.min(100, baseLight + weatherLightPenalty + (jar.lampOn ? 24 : 0)));
+    jar.light = effLight;
     lightVal.textContent = Math.round(effLight) + "%";
     lightBar.style.width = Math.round(effLight) + "%";
 
-    const temp = (sky === "night" ? 18 : sky === "dawn" ? 20 : 22) + (state.lampOn ? 3 : 0) - (state.weather === "snow" ? 3 : 0) - (state.humidity > 80 ? 1 : 0);
+    const vitality = computeVitality(jar);
+    vitalVal.textContent = vitality + "%";
+    vitalBar.style.width = vitality + "%";
+
+    const temp = (sky === "night" ? 18 : sky === "dawn" ? 20 : 22) + (jar.lampOn ? 3 : 0) - (jar.weather === "snow" ? 3 : 0) - (jar.humidity > 80 ? 1 : 0);
     tempVal.textContent = temp + "°C";
-    lidVal.textContent = state.lidOpen ? "透气中" : "已盖紧";
+    lidVal.textContent = jar.lidOpen ? "透气中" : "已盖紧";
 
     if (hum >= 80) climateHint.textContent = "湿润起雾";
     else if (hum <= 48) climateHint.textContent = "偏干透气";
+    else if (vitality >= 80) climateHint.textContent = "生机勃勃";
     else climateHint.textContent = "温润适宜";
 
-    // Live-update selected plant inspector
+    // Sync slot count labels lightly
+    const slotBtns = slotSwitcher.querySelectorAll(".chip");
+    slotBtns.forEach((b, i) => {
+      if (profile.slots[i]) b.textContent = `${profile.slots[i].name} (${profile.slots[i].plants.length})`;
+    });
+
     if (selectedPlantId) {
-      const p = state.plants.find((item) => item.id === selectedPlantId);
+      const p = jar.plants.find((item) => item.id === selectedPlantId);
       if (p) {
         const sp = SPECIES[p.species] || SPECIES.fern;
         inspMeta.textContent = `${sp.rarity} · 成长度 ${Math.round(p.growth * 100)}%`;
@@ -462,18 +634,46 @@
   }
 
   function update(dt) {
-    // Humidity drift (faster drying when lid is open or lamp is on)
-    const dryRate = (state.lidOpen ? 1.45 : 0.22) + (state.lampOn ? 0.14 : 0);
-    const rainGain = state.weather === "rain" && state.lidOpen ? 0.4 : 0;
-    state.humidity = Math.max(22, Math.min(100, state.humidity + (rainGain - dryRate) * dt));
+    const jar = currentJar();
 
-    if (wipeClear > 0) wipeClear = Math.max(0, wipeClear - dt * 0.08);
+    // Microclimate physics: lid venting + gentle plant transpiration
+    const transpire = Math.min(0.12, jar.plants.length * 0.015);
+    const dryRate = (jar.lidOpen ? 1.45 : 0.22) + (jar.lampOn ? 0.14 : 0);
+    const rainGain = jar.weather === "rain" && jar.lidOpen ? 0.42 : 0;
+    jar.humidity = Math.max(22, Math.min(100, jar.humidity + (rainGain + transpire - dryRate) * dt));
 
-    // Plant growth & rustle decay
-    for (const p of state.plants) {
-      const rate = 0.016 * (0.6 + state.humidity / 150) * (0.6 + state.light / 150) * (focusRunning ? 1.35 : 1);
+    if (mistSprayTimer > 0) mistSprayTimer = Math.max(0, mistSprayTimer - dt);
+
+    // Plant growth & natural propagation
+    for (const p of jar.plants) {
+      const rate = 0.016 * (0.6 + jar.humidity / 150) * (0.6 + jar.light / 150) * (focusRunning ? 1.35 : 1);
       p.growth = Math.min(1, p.growth + dt * rate);
       if (p.rustle > 0) p.rustle = Math.max(0, p.rustle - dt * 1.4);
+    }
+
+    // Gentle natural spore propagation when ecosystem is thriving & has room
+    if (jar.plants.length > 0 && jar.plants.length < 10 && Math.random() < dt * 0.008) {
+      const mature = jar.plants.filter((p) => p.growth >= 0.99);
+      if (mature.length > 0 && jar.humidity >= 55 && jar.humidity <= 85) {
+        const parent = mature[Math.floor(Math.random() * mature.length)];
+        const offset = (Math.random() < 0.5 ? -1 : 1) * (24 + Math.random() * 34);
+        const nx = Math.max(178, Math.min(462, parent.x + offset));
+        const sp = SPECIES[parent.species] || SPECIES.fern;
+        jar.plants.push({
+          id: Date.now() + Math.random(),
+          base: parent.base,
+          species: parent.species,
+          x: nx,
+          growth: 0.14,
+          swayPhase: Math.random() * Math.PI * 2,
+          rustle: 0.5
+        });
+        jar.plants.sort((a, b) => a.x - b.x);
+        spawnParticles(nx, Renderer.mossYAt(nx) - 8, "187, 247, 208", 10);
+        showToast(`🌱 成熟的「${sp.name}」在旁自然萌发了一株新芽！`);
+        addDiary(`${jar.name}中的「${sp.name}」自然繁衍出新芽`);
+        saveState();
+      }
     }
 
     // Droplets
@@ -494,18 +694,65 @@
       if (pt.alpha <= 0) particles.splice(i, 1);
     }
 
-    // Visitors
+    // Glass tap ripples
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.r += 75 * dt;
+      rp.alpha -= dt * 1.4;
+      if (rp.alpha <= 0) ripples.splice(i, 1);
+    }
+
+    // Visitors with perching & frog hopping AI
     if (Math.random() < dt * 0.15) maybeSpawnVisitor(false);
     for (let i = visitors.length - 1; i >= 0; i--) {
       const v = visitors[i];
-      v.x += v.vx * dt;
-      v.y += v.vy * dt;
       if (v.kind === "frog") {
-        v.y = Renderer.mossYAt(v.x) - 5;
-        if (v.x < 185 || v.x > 455) v.vx *= -1;
+        const groundY = Renderer.mossYAt(v.x) - 5;
+        if (v.hopVy !== 0 || v.y < groundY) {
+          v.x += v.vx * dt * 1.4;
+          v.y += v.hopVy * dt;
+          v.hopVy += 190 * dt;
+          if (v.y >= groundY) {
+            v.y = groundY;
+            v.hopVy = 0;
+          }
+        } else if (Math.random() < dt * 0.35) {
+          v.vx = (Math.random() - 0.5) * 32;
+          v.hopVy = -68;
+        }
+        if (v.x < 185 || v.x > 455) {
+          v.x = Math.max(185, Math.min(455, v.x));
+          v.vx *= -1;
+        }
+      } else if (v.perchTimer > 0) {
+        v.perchTimer -= dt;
+        if (v.perchTimer <= 0) {
+          v.vx = (Math.random() - 0.5) * 34;
+          v.vy = -12 - Math.random() * 14;
+        }
       } else {
+        v.x += v.vx * dt;
+        v.y += v.vy * dt;
+        if (v.kind === "firefly") {
+          v.y += Math.sin(performance.now() * 0.003 + v.phase) * 8 * dt;
+        }
         if (v.x < 168 || v.x > 472) v.vx *= -1;
         if (v.y < 155 || v.y > 395) v.vy *= -1;
+
+        // Butterflies / ladybugs / moths occasionally perch on mature plant tips
+        if ((v.kind === "butterfly" || v.kind === "ladybug" || v.kind === "moth") && Math.random() < dt * 0.22) {
+          for (const p of jar.plants) {
+            if (p.growth > 0.55) {
+              const tipY = Renderer.mossYAt(p.x) - (22 + p.growth * 90);
+              if (Math.hypot(v.x - p.x, v.y - tipY) < 22) {
+                v.x = p.x;
+                v.y = tipY;
+                v.perchTimer = 3.2 + Math.random() * 2.5;
+                break;
+              }
+            }
+          }
+        }
       }
       v.life -= dt;
       if (v.life <= 0) visitors.splice(i, 1);
@@ -517,11 +764,12 @@
       if (focusRemainingSec <= 0) {
         focusRunning = false;
         focusRemainingSec = focusPresetMin * 60;
-        state.focusCompleted = (state.focusCompleted || 0) + 1;
-        state.plants.forEach((p) => { p.growth = Math.min(1, p.growth + 0.35); });
+        profile.focusCompleted = (profile.focusCompleted || 0) + 1;
+        jar.plants.forEach((p) => { p.growth = Math.min(1, p.growth + 0.35); });
         maybeSpawnVisitor(true);
-        AudioEngine.playUnlockChime(state.sfxOn);
+        AudioEngine.playUnlockChime(profile.sfxOn);
         showToast("🎉 专注完成！瓶内草木舒展成长，并吸引了一位新访客");
+        addDiary(`完成 ${focusPresetMin} 分钟专注，${jar.name}草木舒展`);
         syncStaticButtons();
         saveState();
       }
@@ -535,7 +783,6 @@
     }
   }
 
-  // Canvas coordinate helper
   function getCanvasPos(e) {
     const r = canvas.getBoundingClientRect();
     return {
@@ -544,15 +791,41 @@
     };
   }
 
+  function hitTestDecor(mx, my) {
+    const jar = currentJar();
+    const decor = jar.decor || {};
+    const pos = jar.decorPos || { stone: 418, wood: 222, lantern: 324 };
+    for (const key of ["lantern", "stone", "wood"]) {
+      if (!decor[key]) continue;
+      const dx = pos[key] || 320;
+      const dy = Renderer.mossYAt(dx) - (key === "lantern" ? 22 : 12);
+      if (Math.hypot(mx - dx, my - dy) < 28) return key;
+    }
+    return null;
+  }
+
   canvas.addEventListener("pointermove", (e) => {
     const pos = getCanvasPos(e);
     hoverPos = pos;
-    // Dragging on foggy glass wipes condensation!
-    if (isPointerDown && !pendingSeed && state.humidity > 76) {
+
+    if (isPointerDown && pointerStart && Math.hypot(pos.x - pointerStart.x, pos.y - pointerStart.y) > 5) {
+      pointerMoved = true;
+    }
+
+    // Dragging hardscape decor along moss bed
+    if (draggingDecor) {
+      const jar = currentJar();
+      jar.decorPos[draggingDecor] = Math.max(180, Math.min(460, Math.round(pos.x)));
+      return;
+    }
+
+    // Spatial wiping of condensation fog on glass!
+    const jar = currentJar();
+    if (isPointerDown && !pendingSeed && jar.humidity > 74) {
       if (Math.hypot(pos.x - 320, pos.y - 300) < 200) {
-        wipeClear = Math.min(1, wipeClear + 0.045);
-        if (Math.random() < 0.22) {
-          droplets.push({ x: pos.x, y: pos.y, r: 2.2, vy: 28, alpha: 0.75 });
+        Renderer.wipeFogAt(pos.x, pos.y, 28);
+        if (Math.random() < 0.24) {
+          droplets.push({ x: pos.x, y: pos.y, r: 2.2, vy: 28, alpha: 0.78 });
         }
       }
     }
@@ -560,16 +833,30 @@
 
   canvas.addEventListener("pointerleave", () => {
     hoverPos = null;
+    if (draggingDecor) {
+      draggingDecor = null;
+      saveState();
+    }
     isPointerDown = false;
   });
 
   canvas.addEventListener("pointerup", () => {
+    if (draggingDecor) {
+      draggingDecor = null;
+      saveState();
+      showToast("✨ 已调整瓶内造景位置");
+    }
     isPointerDown = false;
+    pointerStart = null;
   });
 
   canvas.addEventListener("pointerdown", (e) => {
     isPointerDown = true;
-    const { x: mx, y: my } = getCanvasPos(e);
+    pointerMoved = false;
+    const pos = getCanvasPos(e);
+    pointerStart = pos;
+    const { x: mx, y: my } = pos;
+    const jar = currentJar();
 
     // 1. Planting mode
     if (pendingSeed) {
@@ -591,10 +878,12 @@
     for (const v of visitors) {
       if (Math.hypot(v.x - mx, v.y - my) < 28) {
         unlock(v.kind);
+        v.perchTimer = 0;
         v.vx = (Math.random() - 0.5) * 48;
-        if (v.kind !== "frog") v.vy = -24;
+        if (v.kind === "frog") v.hopVy = -72;
+        else v.vy = -24;
         spawnParticles(v.x, v.y, "254, 240, 138", 10);
-        AudioEngine.playTone(760, 0.09, "sine", 0.04, state.sfxOn);
+        AudioEngine.playTone(760, 0.09, "sine", 0.04, profile.sfxOn);
         showToast(`🐾 轻触了来访的「${SPECIES[v.kind].name}」！`);
         return;
       }
@@ -603,7 +892,7 @@
     // 4. Plant click (rustle + inspect)
     let closest = null;
     let bestDist = 34;
-    for (const p of state.plants) {
+    for (const p of jar.plants) {
       const baseY = Renderer.mossYAt(p.x);
       const midY = baseY - (18 + p.growth * 48);
       const d = Math.hypot(p.x - mx, midY - my);
@@ -616,12 +905,33 @@
       closest.rustle = 1.0;
       const sp = SPECIES[closest.species] || SPECIES.fern;
       spawnParticles(closest.x, Renderer.mossYAt(closest.x) - 35, sp.glow ? "196, 181, 253" : "220, 252, 231", 8);
-      AudioEngine.playTone(620, 0.07, "sine", 0.03, state.sfxOn);
+      AudioEngine.playTone(620, 0.07, "sine", 0.03, profile.sfxOn);
       openInspector(closest);
       return;
     }
 
+    // 5. Draggable decor check
+    const hitDecor = hitTestDecor(mx, my);
+    if (hitDecor) {
+      draggingDecor = hitDecor;
+      closeInspector();
+      AudioEngine.playTone(460, 0.05, "triangle", 0.025, profile.sfxOn);
+      return;
+    }
+
+    // 6. Empty glass tap — resonant clink + ripple + gentle startle!
     closeInspector();
+    if (Math.hypot(mx - 320, my - 304) < 195) {
+      ripples.push({ x: mx, y: my, r: 4, alpha: 0.75 });
+      AudioEngine.playGlassTap(profile.sfxOn);
+      visitors.forEach((v) => {
+        if (Math.hypot(v.x - mx, v.y - my) < 90) {
+          v.perchTimer = 0;
+          v.vx = (v.x >= mx ? 1 : -1) * (26 + Math.random() * 20);
+          if (v.kind === "frog") v.hopVy = -64;
+        }
+      });
+    }
   });
 
   // Plant Mode & Inspector Buttons
@@ -630,13 +940,29 @@
   });
   btnPlantCancel.addEventListener("click", () => setPendingSeed(null));
   btnCloseInsp.addEventListener("click", closeInspector);
+
+  function nudgeSelectedPlant(delta) {
+    if (!selectedPlantId) return;
+    const jar = currentJar();
+    const p = jar.plants.find((item) => item.id === selectedPlantId);
+    if (!p) return;
+    p.x = Math.max(175, Math.min(465, p.x + delta));
+    p.rustle = 0.5;
+    jar.plants.sort((a, b) => a.x - b.x);
+    AudioEngine.playTone(500, 0.05, "sine", 0.025, profile.sfxOn);
+    saveState();
+  }
+  btnMoveLeft.addEventListener("click", () => nudgeSelectedPlant(-16));
+  btnMoveRight.addEventListener("click", () => nudgeSelectedPlant(16));
+
   btnPrune.addEventListener("click", () => {
     if (!selectedPlantId) return;
-    const idx = state.plants.findIndex((p) => p.id === selectedPlantId);
+    const jar = currentJar();
+    const idx = jar.plants.findIndex((p) => p.id === selectedPlantId);
     if (idx !== -1) {
-      const removed = state.plants.splice(idx, 1)[0];
+      const removed = jar.plants.splice(idx, 1)[0];
       const sp = SPECIES[removed.species] || SPECIES.fern;
-      AudioEngine.playTone(360, 0.08, "sine", 0.03, state.sfxOn);
+      AudioEngine.playTone(360, 0.08, "sine", 0.03, profile.sfxOn);
       showToast(`✂️ 已轻柔修剪「${sp.name}」`);
       closeInspector();
       updateUI();
@@ -649,94 +975,101 @@
   btnLid.addEventListener("click", toggleLid);
 
   btnLamp.addEventListener("click", () => {
-    state.lampOn = !state.lampOn;
-    AudioEngine.playTone(state.lampOn ? 580 : 420, 0.07, "triangle", 0.035, state.sfxOn);
+    const jar = currentJar();
+    jar.lampOn = !jar.lampOn;
+    AudioEngine.playTone(jar.lampOn ? 580 : 420, 0.07, "triangle", 0.035, profile.sfxOn);
     syncStaticButtons();
     updateUI();
     saveState();
   });
 
   btnBoost.addEventListener("click", () => {
-    state.plants.forEach((p) => { p.growth = Math.min(1, p.growth + 0.25); });
+    const jar = currentJar();
+    jar.plants.forEach((p) => { p.growth = Math.min(1, p.growth + 0.25); });
     maybeSpawnVisitor(false);
-    AudioEngine.playTone(640, 0.12, "sine", 0.035, state.sfxOn);
+    AudioEngine.playTone(640, 0.12, "sine", 0.035, profile.sfxOn);
     showToast("⏳ 时光悄然流过，瓶内草木抽枝成长");
     updateUI();
     saveState();
   });
 
-  // Safe two-step reset button
+  // Safe two-step reset
   btnClear.addEventListener("click", () => {
     if (!clearConfirmArmed) {
       clearConfirmArmed = true;
-      btnClear.textContent = "⚠️ 再次点击确认清空植物";
+      btnClear.textContent = "⚠️ 再次点击确认清空当前瓶内植物";
       btnClear.classList.add("confirm-danger");
       clearTimeout(clearConfirmTimer);
       clearConfirmTimer = setTimeout(() => {
         clearConfirmArmed = false;
-        btnClear.textContent = "🧹 重置生态瓶";
+        btnClear.textContent = "🧹 清空当前瓶内植物";
         btnClear.classList.remove("confirm-danger");
       }, 3500);
       return;
     }
     clearConfirmArmed = false;
     clearTimeout(clearConfirmTimer);
-    btnClear.textContent = "🧹 重置生态瓶";
+    btnClear.textContent = "🧹 清空当前瓶内植物";
     btnClear.classList.remove("confirm-danger");
-    state.plants = [];
+    const jar = currentJar();
+    jar.plants = [];
     visitors = [];
     closeInspector();
-    AudioEngine.playTone(320, 0.1, "sine", 0.035, state.sfxOn);
+    AudioEngine.playTone(320, 0.1, "sine", 0.035, profile.sfxOn);
     updateUI();
     saveState();
-    showToast("🧹 生态瓶已清空（生态手账已保留），重新撒下种子吧");
+    showToast(`🧹 ${jar.name}已清空（图鉴与日记已保留），重新撒下种子吧`);
   });
 
   // Topbar Controls
   btnSky.addEventListener("click", () => {
-    const idx = (SKY_MODES.indexOf(state.skyMode) + 1) % SKY_MODES.length;
-    state.skyMode = SKY_MODES[idx];
-    AudioEngine.playTone(490, 0.07, "sine", 0.03, state.sfxOn);
+    const jar = currentJar();
+    const idx = (SKY_MODES.indexOf(jar.skyMode) + 1) % SKY_MODES.length;
+    jar.skyMode = SKY_MODES[idx];
+    AudioEngine.playTone(490, 0.07, "sine", 0.03, profile.sfxOn);
     updateUI();
     saveState();
   });
 
   btnWeather.addEventListener("click", () => {
-    const idx = (WEATHERS.indexOf(state.weather) + 1) % WEATHERS.length;
-    state.weather = WEATHERS[idx];
-    AudioEngine.playTone(530, 0.07, "sine", 0.03, state.sfxOn);
-    showToast(`窗外切换为：${WEATHER_NAMES[state.weather]}`);
+    const jar = currentJar();
+    const idx = (WEATHERS.indexOf(jar.weather) + 1) % WEATHERS.length;
+    jar.weather = WEATHERS[idx];
+    AudioEngine.playTone(530, 0.07, "sine", 0.03, profile.sfxOn);
+    showToast(`窗外切换为：${WEATHER_NAMES[jar.weather]}`);
     updateUI();
     saveState();
   });
 
   btnSfx.addEventListener("click", () => {
-    state.sfxOn = !state.sfxOn;
+    profile.sfxOn = !profile.sfxOn;
     syncStaticButtons();
     saveState();
   });
 
-  // Snapshot / Postcard Export
+  // Collectible Postcard PNG Snapshot
   function saveSnapshot() {
     try {
-      const link = document.createElement("a");
       const d = new Date();
+      const dateStr = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
       const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+      const metaText = `一角生态瓶 · ${dateStr} · ${SKY_NAMES[getActiveSky()]}`;
+      const link = document.createElement("a");
       link.download = `corner-terrarium-${stamp}.png`;
-      link.href = canvas.toDataURL("image/png");
+      link.href = Renderer.exportPostcardDataURL(canvas, metaText);
       link.click();
-      AudioEngine.playTone(820, 0.08, "triangle", 0.04, state.sfxOn);
-      showToast("📷 已保存当前生态瓶高清留影");
+      AudioEngine.playTone(820, 0.08, "triangle", 0.04, profile.sfxOn);
+      showToast("📷 已保存带日期印记的生态瓶明信片");
     } catch (e) {
       showToast("保存留影失败，请重试");
     }
   }
   btnPhoto.addEventListener("click", saveSnapshot);
 
-  // Volume & Focus Timer Controls
+  // Volume & Focus Timer
   ambVolume.addEventListener("input", () => {
-    state.ambVolume = Number(ambVolume.value) / 100;
-    AudioEngine.setAmbienceVolume(state.ambVolume);
+    profile.ambVolume = Number(ambVolume.value) / 100;
+    AudioEngine.setAmbienceVolume(profile.ambVolume);
     saveState();
   });
 
@@ -754,9 +1087,9 @@
 
   btnFocusToggle.addEventListener("click", () => {
     focusRunning = !focusRunning;
-    AudioEngine.playTone(focusRunning ? 600 : 440, 0.07, "sine", 0.035, state.sfxOn);
-    if (focusRunning && state.soundMode === "off") {
-      showToast("▶ 专注开始！可按需开启上方林间细雨或微风白噪音");
+    AudioEngine.playTone(focusRunning ? 600 : 440, 0.07, "sine", 0.035, profile.sfxOn);
+    if (focusRunning && profile.soundMode === "off") {
+      showToast("▶ 专注开始！可按需开启上方林间细雨或暖灯低语白噪音");
     }
     updateFocusDisplay();
   });
@@ -779,20 +1112,39 @@
   btnZen.addEventListener("click", () => setZen(true));
   btnExitZen.addEventListener("click", () => setZen(false));
 
-  // Codex Modal with Category Filters & Hints
+  // Codex & Diary Modal
   function renderCodex() {
     const entries = Object.entries(SPECIES);
     const total = entries.length;
-    const unlockedCount = state.discovered.length;
+    const unlockedCount = profile.discovered.length;
     const pct = Math.round((unlockedCount / total) * 100);
     codexBar.style.width = pct + "%";
     codexPct.textContent = `${unlockedCount}/${total} (${pct}%)`;
 
+    if (codexCategory === "diary") {
+      codexGrid.classList.add("hidden");
+      diaryList.classList.remove("hidden");
+      diaryList.innerHTML = "";
+      if (!profile.diary.length) {
+        diaryList.innerHTML = '<div class="diary-item"><span class="diary-time">--:--</span><span>还没有生态记录，试着播撒种子或等待访客造访吧～</span></div>';
+      } else {
+        profile.diary.forEach((item) => {
+          const row = document.createElement("div");
+          row.className = "diary-item";
+          row.innerHTML = `<span class="diary-time">${item.time}</span><span>${item.text}</span>`;
+          diaryList.appendChild(row);
+        });
+      }
+      return;
+    }
+
+    diaryList.classList.add("hidden");
+    codexGrid.classList.remove("hidden");
     codexGrid.innerHTML = "";
     entries
       .filter(([, sp]) => codexCategory === "all" || sp.category === codexCategory)
       .forEach(([k, sp]) => {
-        const ok = state.discovered.includes(k);
+        const ok = profile.discovered.includes(k);
         const card = document.createElement("div");
         card.className = "codex-card" + (ok ? "" : " locked");
         card.innerHTML = ok
@@ -821,6 +1173,53 @@
       });
       renderCodex();
     });
+  });
+
+  // Save Export / Import JSON
+  btnExportSave.addEventListener("click", () => {
+    try {
+      const blob = new Blob([JSON.stringify(profile, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "corner-terrarium-save.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("⬇️ 已导出生态瓶存档文件");
+    } catch (e) {
+      showToast("导出存档失败");
+    }
+  });
+
+  btnImportSave.addEventListener("click", () => importFileInput.click());
+  importFileInput.addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        if (!parsed || !Array.isArray(parsed.slots)) throw new Error("invalid");
+        profile = {
+          ...profile,
+          ...parsed,
+          discovered: Array.isArray(parsed.discovered) ? parsed.discovered : [],
+          diary: Array.isArray(parsed.diary) ? parsed.diary : [],
+          slots: [0, 1, 2].map((i) => hydrateSlot(parsed.slots[i], i))
+        };
+        profile.soundMode = "off";
+        saveState();
+        renderDynamicControls();
+        syncStaticButtons();
+        updateUI();
+        renderCodex();
+        showToast("⬆️ 存档导入成功，已恢复你的生态瓶架！");
+      } catch (err) {
+        showToast("存档文件格式无效，请检查后重试");
+      }
+      importFileInput.value = "";
+    };
+    reader.readAsText(file);
   });
 
   // Keyboard Shortcuts
@@ -852,7 +1251,9 @@
       const awaySec = Math.min(3600, (Date.now() - hiddenAt) / 1000);
       hiddenAt = null;
       if (awaySec > 5) {
-        state.plants.forEach((p) => { p.growth = Math.min(1, p.growth + awaySec * 0.0018); });
+        profile.slots.forEach((slot) => {
+          slot.plants.forEach((p) => { p.growth = Math.min(1, p.growth + awaySec * 0.0018); });
+        });
         if (focusRunning) focusRemainingSec = Math.max(0, focusRemainingSec - awaySec);
         updateUI();
       }
@@ -873,17 +1274,20 @@
       last = ts;
       update(dt);
       Renderer.render(ctx, {
-        state,
+        state: currentJar(),
         sky: getActiveSky(),
         t: ts,
+        dt,
         reducedMotion,
         droplets,
         visitors,
         particles,
+        ripples,
+        mistSprayTimer,
         selectedPlantId,
+        draggingDecor,
         pendingSeed,
-        hoverPos,
-        wipeClear
+        hoverPos
       });
     }
     requestAnimationFrame(loop);

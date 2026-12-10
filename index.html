@@ -19,9 +19,9 @@
       <div class="top-btns">
         <button id="btnSky" class="btn" aria-label="切换天色模式">天色：自动</button>
         <button id="btnWeather" class="btn" aria-label="切换窗外天气">天气：晴朗</button>
-        <button id="btnPhoto" class="btn" aria-label="保存生态瓶留影" title="快捷键 P">📷 留影</button>
+        <button id="btnPhoto" class="btn" aria-label="保存生态瓶明信片留影" title="快捷键 P">📷 留影</button>
         <button id="btnSfx" class="btn" aria-pressed="true" aria-label="开关交互音效">🔊 音效</button>
-        <button id="btnCodex" class="btn" aria-label="打开生态手账" title="快捷键 C">📖 手账 (<span id="codexCount">0</span>/18)</button>
+        <button id="btnCodex" class="btn" aria-label="打开生态手账与日记" title="快捷键 C">📖 手账 (<span id="codexCount">0</span>/18)</button>
         <button id="btnZen" class="btn" aria-label="进入纯粹观赏模式" title="快捷键 Z">✨ 观赏</button>
       </div>
     </header>
@@ -29,7 +29,7 @@
     <main class="stage-area">
       <section class="jar-column">
         <div class="jar-stage">
-          <canvas id="jarCanvas" width="640" height="540" aria-label="生态瓶画布，可轻触访客、植物或瓶盖互动"></canvas>
+          <canvas id="jarCanvas" width="640" height="540" aria-label="生态瓶画布，可轻触访客、植物、瓶盖、擦拭水雾或拖拽造景"></canvas>
 
           <div id="plantModeBar" class="mode-pill hidden" role="status" aria-live="polite">
             <span id="plantModeText">🌱 点击苔藓任意位置播撒种子</span>
@@ -43,6 +43,8 @@
               <strong id="inspName">翠叶蕨</strong>
               <span id="inspMeta">常见 · 成长度 85%</span>
             </div>
+            <button id="btnMoveLeft" class="pill-btn" title="向左微调">◀</button>
+            <button id="btnMoveRight" class="pill-btn" title="向右微调">▶</button>
             <button id="btnPrune" class="pill-btn danger">✂️ 修剪</button>
             <button id="btnCloseInsp" class="pill-btn" aria-label="关闭植物详情">✕</button>
           </div>
@@ -53,12 +55,20 @@
 
         <div class="stage-subbar ui-chrome">
           <div class="sub-group">
+            <span class="sub-label">瓶架</span>
+            <div id="slotSwitcher" class="chip-row" role="group" aria-label="切换生态瓶槽位"></div>
+          </div>
+          <div class="sub-group">
             <span class="sub-label">瓶型</span>
             <div id="jarSwitcher" class="chip-row" role="group" aria-label="选择生态瓶器型"></div>
           </div>
           <div class="sub-group">
-            <span class="sub-label">造景</span>
+            <span class="sub-label">造景（瓶内可拖拽）</span>
             <div id="decorSwitcher" class="chip-row" role="group" aria-label="开关瓶内造景"></div>
+          </div>
+          <div class="sub-group">
+            <span class="sub-label">灵感预设</span>
+            <div id="presetSwitcher" class="chip-row" role="group" aria-label="一键应用生态预设"></div>
           </div>
         </div>
       </section>
@@ -66,8 +76,8 @@
       <aside class="dock ui-chrome">
         <div class="card">
           <div class="card-head">
-            <h3>微气候状态</h3>
-            <span id="climateHint" class="badge">适宜生长</span>
+            <h3>微气候与生态活力</h3>
+            <span id="climateHint" class="badge">温润适宜</span>
           </div>
           <div class="meter">
             <span>💧 湿度 <strong id="humVal">62%</strong></span>
@@ -76,6 +86,10 @@
           <div class="meter">
             <span>☀️ 光照 <strong id="lightVal">65%</strong></span>
             <div class="bar"><div id="lightBar"></div></div>
+          </div>
+          <div class="meter">
+            <span>🌿 生态活力 <strong id="vitalVal">50%</strong></span>
+            <div class="bar"><div id="vitalBar"></div></div>
           </div>
           <div class="meter row-inline">
             <span>🌡️ 温度 <strong id="tempVal">22°C</strong></span>
@@ -91,7 +105,7 @@
             <button id="btnLid" class="act-btn" title="快捷键 V">🫧 开盖透气</button>
             <button id="btnBoost" class="act-btn" title="快捷键 T">⏳ 时光加速</button>
           </div>
-          <button id="btnClear" class="act-btn full-btn" style="margin-top: 8px;">🧹 重置生态瓶</button>
+          <button id="btnClear" class="act-btn full-btn" style="margin-top: 8px;">🧹 清空当前瓶内植物</button>
         </div>
 
         <div class="card">
@@ -126,7 +140,7 @@
               <button id="btnFocusReset" class="act-btn">↺ 重置</button>
             </div>
           </div>
-          <p class="shortcut-hint">快捷键：<kbd>M</kbd> 喷雾 · <kbd>L</kbd> 台灯 · <kbd>V</kbd> 瓶盖 · <kbd>T</kbd> 加速 · <kbd>Z</kbd> 观赏 · <kbd>P</kbd> 留影</p>
+          <p class="shortcut-hint">快捷键：<kbd>M</kbd> 喷雾 · <kbd>L</kbd> 台灯 · <kbd>V</kbd> 瓶盖 · <kbd>T</kbd> 加速 · <kbd>Z</kbd> 观赏 · <kbd>P</kbd> 留影 · 轻敲玻璃可互动</p>
         </div>
       </aside>
     </main>
@@ -135,22 +149,32 @@
       <div class="modal-box">
         <div class="modal-head">
           <div>
-            <h2 id="codexTitle">生态手账</h2>
-            <p id="codexSubtitle" class="modal-sub">收集植物、稀有变异与随机造访的小生灵</p>
+            <h2 id="codexTitle">生态手账 & 观察日记</h2>
+            <p id="codexSubtitle" class="modal-sub">收集植物、稀有变异、随机访客，并记录瓶中的微小日常</p>
           </div>
           <button id="btnCloseCodex" class="btn" aria-label="关闭生态手账">关闭</button>
         </div>
         <div class="codex-progress-wrap">
           <div class="bar"><div id="codexBar"></div></div>
-          <span id="codexPct">0%</span>
+          <span id="codexPct">0/18 (0%)</span>
         </div>
         <div class="codex-tabs" id="codexTabs" role="tablist">
-          <button class="tab-btn active" data-cat="all" role="tab" aria-selected="true">全部</button>
+          <button class="tab-btn active" data-cat="all" role="tab" aria-selected="true">全部图鉴</button>
           <button class="tab-btn" data-cat="plant" role="tab" aria-selected="false">常见植物</button>
           <button class="tab-btn" data-cat="rare" role="tab" aria-selected="false">稀有变异</button>
           <button class="tab-btn" data-cat="visitor" role="tab" aria-selected="false">随机访客</button>
+          <button class="tab-btn" data-cat="diary" role="tab" aria-selected="false">观察日记</button>
         </div>
         <div id="codexGrid" class="codex-grid"></div>
+        <div id="diaryList" class="diary-list hidden"></div>
+        <div class="modal-footer">
+          <span class="sub-tip">存档支持本地 JSON 导出与恢复</span>
+          <div class="footer-btns">
+            <button id="btnExportSave" class="btn">⬇️ 导出存档</button>
+            <button id="btnImportSave" class="btn">⬆️ 导入存档</button>
+            <input id="importFileInput" type="file" accept="application/json" class="hidden" />
+          </div>
+        </div>
       </div>
     </div>
   </div>
