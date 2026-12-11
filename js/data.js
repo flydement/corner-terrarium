@@ -5,8 +5,8 @@
 
   Terrarium.W = 640;
   Terrarium.H = 540;
-  Terrarium.STORAGE_KEY = "corner_terrarium_v3";
-  Terrarium.LEGACY_KEYS = ["corner_terrarium_v2", "corner_terrarium_v1"];
+  Terrarium.STORAGE_KEY = "corner_terrarium_v4";
+  Terrarium.LEGACY_KEYS = ["corner_terrarium_v3", "corner_terrarium_v2", "corner_terrarium_v1"];
 
   Terrarium.SPECIES = {
     // 6 Common Plants
@@ -197,12 +197,12 @@
   };
 
   Terrarium.SEEDS = [
-    { id: "fern", icon: "🌱", label: "蕨类孢子" },
-    { id: "mushroom", icon: "🍄", label: "菌丝孢子" },
-    { id: "succulent", icon: "🪴", label: "多肉叶插" },
-    { id: "bell", icon: "🔔", label: "风铃花种" },
-    { id: "clover", icon: "🍀", label: "幸运草种" },
-    { id: "pitcher", icon: "🌸", label: "露滴花种" }
+    { id: "fern", icon: "🌱", label: "蕨类孢子", rareKey: "star_fern" },
+    { id: "mushroom", icon: "🍄", label: "菌丝孢子", rareKey: "dew_mushroom" },
+    { id: "succulent", icon: "🪴", label: "多肉叶插", rareKey: "moon_succulent" },
+    { id: "bell", icon: "🔔", label: "风铃花种", rareKey: "glass_bell" },
+    { id: "clover", icon: "🍀", label: "幸运草种", rareKey: "lucky_clover" },
+    { id: "pitcher", icon: "🌸", label: "露滴花种", rareKey: "crystal_pitcher" }
   ];
 
   Terrarium.JARS = [
@@ -226,11 +226,27 @@
     night: "星夜"
   };
 
+  Terrarium.SKY_THEME_COLORS = {
+    dawn: "#efeae9",
+    day: "#edf2e9",
+    dusk: "#f1e8e0",
+    night: "#111927"
+  };
+
   Terrarium.WEATHERS = ["clear", "rain", "snow"];
   Terrarium.WEATHER_NAMES = {
     clear: "晴朗",
     rain: "细雨",
     snow: "微雪"
+  };
+
+  Terrarium.SEASONS = ["auto", "spring", "summer", "autumn", "winter"];
+  Terrarium.SEASON_NAMES = {
+    auto: "随节气",
+    spring: "春樱",
+    summer: "夏萤",
+    autumn: "秋枫",
+    winter: "冬雪"
   };
 
   Terrarium.SOUNDSCAPES = [
@@ -293,5 +309,23 @@
         { base: "succulent", species: "succulent", x: 382, growth: 0.6 }
       ]
     }
+  ];
+
+  Terrarium.QUEST_POOL = [
+    { id: "mist_2", event: "mist", target: 2, reward: 12, text: "喷洒 2 次细密水雾" },
+    { id: "plant_1", event: "plant", target: 1, reward: 12, text: "播撒 1 颗任意植物种子" },
+    { id: "visitor_1", event: "visitor", target: 1, reward: 15, text: "轻触 1 位造访瓶内的小生灵" },
+    { id: "tap_2", event: "tap", target: 2, reward: 10, text: "轻敲生态瓶玻璃 2 次" },
+    { id: "boost_1", event: "boost", target: 1, reward: 10, text: "使用 1 次时光加速或完成专注" },
+    { id: "lid_1", event: "lid", target: 1, reward: 10, text: "开关 1 次软木塞调节透气" }
+  ];
+
+  Terrarium.MILESTONES = [
+    { id: "first_rare", icon: "🌟", name: "初见微光", desc: "解锁任意 1 种稀有变异植物", check: (p) => p.discovered.some((k) => Terrarium.SPECIES[k] && Terrarium.SPECIES[k].category === "rare") },
+    { id: "visitor_friend", icon: "🦋", name: "生灵挚友", desc: "邂逅至少 3 种不同访客", check: (p) => p.discovered.filter((k) => Terrarium.SPECIES[k] && Terrarium.SPECIES[k].category === "visitor").length >= 3 },
+    { id: "multi_jar", icon: "🏺", name: "小小温室", desc: "在至少 2 个瓶架槽位中种有植物", check: (p) => p.slots.filter((s) => s.plants.length > 0).length >= 2 },
+    { id: "focus_keeper", icon: "⏳", name: "专注守护者", desc: "累计完成 1 次专注陪伴", check: (p) => (p.focusCompleted || 0) >= 1 },
+    { id: "dew_collector", icon: "💧", name: "晨露收藏家", desc: "累计获得 60 滴以上露珠", check: (p) => (p.totalDewEarned || 0) >= 60 },
+    { id: "codex_master", icon: "📖", name: "生态博物家", desc: "收集至少 12 项生态手账图鉴", check: (p) => p.discovered.length >= 12 }
   ];
 })(window);

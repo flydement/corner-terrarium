@@ -177,7 +177,7 @@
     }
   }
 
-  function drawSkyAndAtmosphere(ctx, state, sky, t, reducedMotion) {
+  function drawSkyAndAtmosphere(ctx, state, sky, season, t, reducedMotion) {
     const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
     if (sky === "dawn") {
       bgGrad.addColorStop(0, "#465f9e");
@@ -305,6 +305,51 @@
         const x = (f.x + (reducedMotion ? 0 : Math.sin(t * 0.0015 + f.phase) * 18) + W) % W;
         ctx.beginPath();
         ctx.arc(x, y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (season === "spring") {
+      ctx.save();
+      ctx.fillStyle = sky === "night" ? "rgba(251, 207, 232, 0.45)" : "rgba(253, 186, 212, 0.75)";
+      for (let i = 0; i < 18; i++) {
+        const f = OUTSIDE_SNOW[i];
+        const y = reducedMotion ? f.y : (f.y + t * 0.001 * (f.spd * 0.75)) % 460;
+        const x = (f.x + (reducedMotion ? 0 : Math.sin(t * 0.0016 + f.phase) * 28 + t * 0.008)) % W;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(t * 0.0012 + f.phase);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 4.2, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    } else if (season === "autumn") {
+      ctx.save();
+      for (let i = 0; i < 16; i++) {
+        const f = OUTSIDE_SNOW[i];
+        const y = reducedMotion ? f.y : (f.y + t * 0.001 * (f.spd * 0.85)) % 460;
+        const x = (f.x + (reducedMotion ? 0 : Math.sin(t * 0.0014 + f.phase) * 32 + t * 0.006)) % W;
+        ctx.fillStyle = i % 2 === 0 ? "rgba(234, 88, 12, 0.65)" : "rgba(217, 119, 6, 0.65)";
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(t * 0.0015 + f.phase);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 4.8, 2.5, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    } else if (season === "summer" && (sky === "night" || sky === "dusk")) {
+      ctx.save();
+      for (let i = 0; i < 12; i++) {
+        const f = OUTSIDE_SNOW[i];
+        const glow = reducedMotion ? 0.6 : 0.25 + 0.6 * Math.abs(Math.sin(t * 0.002 + f.phase));
+        const x = (f.x + (reducedMotion ? 0 : Math.sin(t * 0.0008 + f.phase) * 24) + W) % W;
+        const y = 180 + ((f.y + (reducedMotion ? 0 : Math.cos(t * 0.001 + f.phase) * 18)) % 260);
+        ctx.fillStyle = `rgba(253, 224, 71, ${glow.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, 2.1, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -910,6 +955,7 @@
     const {
       state,
       sky,
+      season,
       t,
       dt,
       reducedMotion,
@@ -924,7 +970,7 @@
       hoverPos
     } = runtime;
 
-    drawSkyAndAtmosphere(ctx, state, sky, t, reducedMotion);
+    drawSkyAndAtmosphere(ctx, state, sky, season, t, reducedMotion);
     drawDesk(ctx, sky, state.lampOn);
 
     // Inside glass jar (clipped)
@@ -936,6 +982,16 @@
     ctx.fillRect(90, 90, 460, 420);
 
     drawSubstrateAndDecor(ctx, state, sky, draggingDecor);
+
+    // Blessed Dew Elixir aura on moss bed
+    if (state.blessed) {
+      const pulse = reducedMotion ? 0.22 : 0.14 + 0.1 * Math.sin(t * 0.004);
+      const auraGrad = ctx.createRadialGradient(320, 408, 20, 320, 400, 195);
+      auraGrad.addColorStop(0, `rgba(167, 243, 208, ${(pulse * 1.4).toFixed(3)})`);
+      auraGrad.addColorStop(1, "rgba(167, 243, 208, 0)");
+      ctx.fillStyle = auraGrad;
+      ctx.fillRect(100, 320, 440, 130);
+    }
 
     // Floating dust/pollen motes
     for (const m of MOTES) {
